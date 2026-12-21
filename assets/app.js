@@ -1,119 +1,261 @@
+
 "use strict";
 
 /* =========================================================
-   PROG EDU 0.5
+   PROG EDU 0.6
    Універсальний конструктор навчальних програм
-   Покращений імпорт PDF / DOCX / TXT / MD
+
+   Нова структура:
+   I. Вступна частина
+   II. Основна частина
+   III. Прикінцева частина
+
+   Збережено:
+   - локальне збереження;
+   - імпорт PDF / DOCX / TXT / MD;
+   - аналіз документа;
+   - тематичне планування;
+   - контроль годин;
+   - резервне копіювання JSON;
+   - відновлення програми;
+   - експорт DOCX.
+   ========================================================= */
+
+/* =========================================================
+   1. СТРУКТУРА НАВЧАЛЬНОЇ ПРОГРАМИ
    ========================================================= */
 
 const sections = [
   {
     id: "passport",
-    title: "Паспорт програми",
+    part: "intro",
+    title: "Паспорт навчальної програми",
     desc: "Основні відомості про навчальний предмет або інтегрований курс.",
     fields: [
       ["title", "Назва навчального предмета / курсу", "text", "Назва курсу", 1],
-      ["status", "Статус освітнього компонента", "select", ["Обов’язковий компонент", "Вибірковий профільний компонент", "Вибірковий непрофільний компонент", "Інше"], 0],
-      ["form", "Форма компонента", "select", ["Навчальний предмет", "Інтегрований курс", "Міжгалузевий курс", "Практикум", "Інше"], 0],
+      ["status", "Статус освітнього компонента", "select", [
+        "Обов’язковий компонент",
+        "Вибірковий профільний компонент",
+        "Вибірковий непрофільний компонент",
+        "Інше"
+      ], 0],
+      ["form", "Форма компонента", "select", [
+        "Навчальний предмет",
+        "Інтегрований курс",
+        "Міжгалузевий курс",
+        "Практикум",
+        "Інше"
+      ], 0],
       ["grades", "Класи", "text", "Наприклад: 10–12 класи", 0],
       ["hours", "Загальний обсяг, годин", "number", "Наприклад: 35", 0],
       ["weekly", "Годин на тиждень", "text", "Наприклад: 1 або 2 години", 0],
-      ["duration", "Тривалість", "select", ["Семестр", "Навчальний рік", "Два роки", "Три роки", "Інше"], 0],
+      ["duration", "Тривалість", "select", [
+        "Семестр",
+        "Навчальний рік",
+        "Два роки",
+        "Три роки",
+        "Інше"
+      ], 0],
       ["field", "Освітня галузь / галузі", "text", "Укажіть освітню галузь", 0],
       ["authors", "Автори програми", "text", "ПІБ, посада, заклад освіти", 0],
       ["version", "Версія та дата", "text", "Версія і дата", 0],
       ["presentation", "Коротка презентація для учня", "textarea", "Про що курс і чого навчиться учень?", 1]
     ]
   },
+
   {
     id: "need",
-    title: "Обґрунтування та цільова група",
-    desc: "Освітня потреба, актуальність та цільова аудиторія.",
+    part: "intro",
+    title: "Актуальність та обґрунтування курсу",
+    desc: "Освітня потреба, актуальність і підстави для створення програми.",
     fields: [
-      ["need", "Яку потребу або інтерес учнів задовольняє програма?", "textarea", "Опишіть освітню потребу.", 1],
-      ["relevance", "Чому ця потреба актуальна?", "textarea", "Поясніть актуальність.", 1],
-      ["evidence", "Чим підтверджується освітній запит?", "textarea", "Опитування, аналіз потреб тощо.", 0],
-      ["audience", "Для кого призначена програма?", "textarea", "Вік, класи, інтереси.", 1],
-      ["prerequisites", "Необхідна попередня підготовка", "textarea", "Стартові вміння учнів.", 0],
-      ["trajectory", "Місце в освітній траєкторії", "textarea", "Зв’язок з іншими компонентами.", 0]
+      ["need", "Яку освітню потребу або інтерес учнів задовольняє курс?", "textarea", "Опишіть освітню потребу.", 1],
+      ["relevance", "Обґрунтування актуальності курсу", "textarea", "Чому цей курс важливий саме зараз?", 1],
+      ["evidence", "Чим підтверджується освітній запит?", "textarea", "Опитування, аналіз потреб, запити учнів, громади тощо.", 0],
+      ["audience", "Цільова група учнів", "textarea", "Вік, класи, інтереси та особливості учнів.", 1],
+      ["prerequisites", "Необхідна попередня підготовка", "textarea", "Які знання та вміння бажано мати учням?", 0]
     ]
   },
+
+  {
+    id: "trajectory",
+    part: "intro",
+    title: "Місце курсу в освітній траєкторії",
+    desc: "Рівень навчання, профіль, вибір компонента та зв’язки з іншими курсами.",
+    fields: [
+      ["trajectory", "Місце курсу в освітній траєкторії учнів", "textarea", "Поясніть, як курс доповнює освітню траєкторію.", 1],
+      ["learningLevel", "Рівень опанування", "select", [
+        "Основний рівень",
+        "Поглиблений рівень",
+        "Основний і поглиблений рівні",
+        "Інше"
+      ], 0],
+      ["profileType", "Зв’язок із профілем навчання", "select", [
+        "Профільний курс",
+        "Вибірковий курс за профілем",
+        "Вибірковий курс поза профілем",
+        "Міжпрофільний курс",
+        "Універсальний курс"
+      ], 0],
+      ["profileAdaptation", "Адаптація до профілю навчання", "textarea", "Як зміст курсу враховує обраний учнями профіль?", 1],
+      ["courseConnections", "Узгодження з іншими навчальними компонентами", "textarea", "З якими предметами та курсами пов’язаний цей курс?", 0]
+    ]
+  },
+
   {
     id: "goal",
+    part: "intro",
     title: "Мета і завдання",
-    desc: "Мета, провідні ідеї та завдання програми.",
+    desc: "Мета, провідні ідеї, принципи та завдання програми.",
     fields: [
       ["goal", "Мета програми", "textarea", "Сформулюйте мету програми.", 1],
       ["tasks", "Завдання програми", "textarea", "Перелічіть основні завдання.", 1],
-      ["principles", "Принципи та підходи", "textarea", "Компетентнісний, діяльнісний та інші підходи.", 0]
+      ["principles", "Принципи та підходи", "textarea", "Компетентнісний, діяльнісний, особистісно орієнтований та інші підходи.", 0]
     ]
   },
+
+  {
+    id: "practice",
+    part: "intro",
+    title: "Практична спрямованість курсу",
+    desc: "Компетентнісні завдання, навчальні проєкти та практичне застосування знань.",
+    fields: [
+      ["competencyTask", "Компетентнісне завдання", "textarea", "Опишіть щонайменше одне завдання, у якому учні застосовують знання для розв’язання практичної ситуації.", 1],
+      ["learningProject", "Навчальний проєкт", "textarea", "Опишіть навчальний проєкт, його мету, етапи та очікуваний результат.", 1],
+      ["practicalApplication", "Практичне застосування знань", "textarea", "Як учні застосовуватимуть набуті знання в реальних ситуаціях?", 0]
+    ]
+  },
+
   {
     id: "results",
-    title: "Очікувані результати",
-    desc: "Результати, яких мають досягти учні.",
+    part: "main",
+    title: "Очікувані результати навчання",
+    desc: "Знання, уміння, ставлення та компетентності, яких мають досягти учні.",
     fields: [
-      ["results", "Очікувані результати навчання", "textarea", "Що зможе робити учень?", 1],
-      ["competencies", "Ключові компетентності та наскрізні вміння", "textarea", "Опишіть компетентності.", 0],
-      ["products", "Учнівські продукти / докази навчання", "textarea", "Проєкти, дослідження, презентації.", 0]
+      ["results", "Очікувані результати навчання", "textarea", "Що знатиме, розумітиме та зможе робити учень?", 1],
+      ["competencies", "Ключові компетентності та наскрізні вміння", "textarea", "Опишіть компетентності та наскрізні вміння.", 0],
+      ["products", "Учнівські продукти / докази навчання", "textarea", "Проєкти, дослідження, цифрові продукти, презентації тощо.", 0]
     ]
   },
-  {
-    id: "assessment",
-    title: "Оцінювання",
-    desc: "Підходи, критерії та інструменти оцінювання.",
-    fields: [
-      ["approach", "Підходи до оцінювання", "textarea", "Формувальне, підсумкове оцінювання.", 1],
-      ["criteria", "Критерії оцінювання", "textarea", "Ознаки якості виконання.", 1],
-      ["tools", "Інструменти оцінювання", "textarea", "Рубрики, чек-листи, портфоліо.", 0],
-      ["feedback", "Зворотний зв’язок", "textarea", "Як учень отримує відгук?", 0]
-    ]
-  },
+
   {
     id: "content",
-    title: "Зміст програми",
-    desc: "Модулі, теми та послідовність навчання.",
+    part: "main",
+    title: "Зміст навчальної програми",
+    desc: "Змістові лінії, модулі, теми та послідовність навчання.",
     fields: [
-      ["structure", "Структура / модулі програми", "textarea", "Опишіть структуру програми.", 1],
-      ["content", "Зміст навчального матеріалу", "textarea", "Основні змістові лінії та теми.", 1],
-      ["hoursBalance", "Розподіл навчального часу", "textarea", "Теорія, практика, проєкти.", 0],
-      ["projects", "Практичні та проєктні завдання", "textarea", "Опишіть практичні завдання.", 0]
+      ["structure", "Структура / модулі програми", "textarea", "Опишіть структуру програми та послідовність модулів.", 1],
+      ["content", "Загальний зміст навчального матеріалу", "textarea", "Основні змістові лінії та теми.", 1],
+      ["hoursBalance", "Розподіл навчального часу", "textarea", "Теорія, практика, дослідження, проєкти та інші види роботи.", 0],
+      ["projects", "Практичні та проєктні завдання", "textarea", "Опишіть основні практичні завдання та проєкти.", 0]
     ]
   },
+
+  {
+    id: "assessment",
+    part: "main",
+    title: "Система оцінювання",
+    desc: "Підходи, критерії та інструменти оцінювання результатів навчання.",
+    fields: [
+      ["approach", "Підходи до оцінювання", "textarea", "Формувальне, поточне, підсумкове оцінювання.", 1],
+      ["criteria", "Критерії оцінювання", "textarea", "Опишіть критерії та ознаки якісного виконання робіт.", 1],
+      ["taskCriteria", "Критерії оцінювання компетентнісного завдання", "textarea", "Що враховується під час оцінювання виконання практичного завдання?", 0],
+      ["projectCriteria", "Критерії оцінювання навчального проєкту", "textarea", "Актуальність, самостійність, процес роботи, результат, презентація тощо.", 0],
+      ["tools", "Інструменти оцінювання", "textarea", "Рубрики, чек-листи, тести, портфоліо, самооцінювання.", 0],
+      ["feedback", "Зворотний зв’язок", "textarea", "Як учень отримує відгук і рекомендації?", 0]
+    ]
+  },
+
   {
     id: "methods",
+    part: "main",
     title: "Організація навчання",
-    desc: "Форми, методи та умови реалізації.",
+    desc: "Форми, методи, диференціація та підтримка учнів.",
     fields: [
-      ["methods", "Методи та форми навчання", "textarea", "Практикуми, дослідження, проєкти.", 1],
-      ["formatLearning", "Форма здобуття освіти", "select", ["Очна", "Змішана", "Дистанційна", "Гнучке поєднання"], 0],
-      ["inclusion", "Доступність та інклюзивність", "textarea", "Адаптації та підтримка учнів.", 0],
-      ["safety", "Безпека та академічна доброчесність", "textarea", "Правила безпечної роботи.", 0]
+      ["methods", "Методи та форми навчання", "textarea", "Практикуми, дослідження, проєкти, дискусії тощо.", 1],
+      ["formatLearning", "Форма здобуття освіти", "select", [
+        "Очна",
+        "Змішана",
+        "Дистанційна",
+        "Гнучке поєднання"
+      ], 0],
+      ["differentiation", "Диференціація навчання", "textarea", "Як організовується робота учнів із різним рівнем підготовки?", 1],
+      ["inclusion", "Доступність та інклюзивність", "textarea", "Які адаптації та підтримка передбачені для учнів?", 0],
+      ["career", "Професійне самовизначення", "textarea", "Як курс допомагає учням досліджувати професії та професійні напрями?", 0]
     ]
   },
+
   {
     id: "resources",
-    title: "Ресурси та безпека",
-    desc: "Матеріально-технічне та інформаційне забезпечення.",
+    part: "main",
+    title: "Засоби навчання та обладнання",
+    desc: "Матеріально-технічне, програмне та інформаційне забезпечення.",
     fields: [
-      ["equipment", "Обладнання та матеріально-технічне забезпечення", "textarea", "Кабінети, пристрої, програмне забезпечення.", 1],
-      ["sources", "Навчальні та інформаційні ресурси", "textarea", "Підручники, посібники, сайти.", 0],
-      ["partners", "Партнери та зовнішні ресурси", "textarea", "Установи, експерти, громада.", 0]
+      ["equipment", "Обладнання та матеріально-технічне забезпечення", "textarea", "Кабінети, комп’ютери, пристрої, мережа та інше обладнання.", 1],
+      ["software", "Програмне забезпечення", "textarea", "Операційні системи, прикладні програми, онлайн-сервіси.", 0],
+      ["sources", "Навчальні та інформаційні ресурси", "textarea", "Підручники, посібники, електронні ресурси, сайти.", 0],
+      ["partners", "Партнери та зовнішні ресурси", "textarea", "Установи, експерти, заклади освіти, підприємства, громада.", 0]
     ]
   },
+
   {
-    id: "management",
-    title: "Реалізація і перегляд",
-    desc: "Моніторинг, оновлення та схвалення програми.",
+    id: "digital",
+    part: "final",
+    title: "Цифрові ресурси та штучний інтелект",
+    desc: "Використання цифрових платформ, програмних інструментів та ШІ.",
     fields: [
-      ["monitoring", "Моніторинг якості реалізації", "textarea", "Як аналізуватимуться результати?", 1],
-      ["revision", "Порядок перегляду та оновлення", "textarea", "Коли переглядається програма?", 0],
+      ["digitalPlatforms", "Цифрові платформи та сервіси", "textarea", "Які платформи використовуватимуться в навчанні?", 1],
+      ["aiUse", "Використання штучного інтелекту", "textarea", "Для яких навчальних завдань можна використовувати ШІ? Які обмеження передбачені?", 0],
+      ["digitalSafety", "Безпека цифрового середовища", "textarea", "Захист даних, приватність, безпечна робота в мережі.", 0]
+    ]
+  },
+
+  {
+    id: "integrity",
+    part: "final",
+    title: "Академічна доброчесність і цифрова етика",
+    desc: "Правила відповідального навчання та використання цифрових технологій.",
+    fields: [
+      ["integrity", "Академічна доброчесність", "textarea", "Правила самостійної роботи, цитування та використання джерел.", 1],
+      ["digitalEthics", "Цифрова етика", "textarea", "Відповідальне спілкування, авторське право, цифровий слід.", 0],
+      ["aiEthics", "Етичне використання ШІ", "textarea", "Правила перевірки відповідей ШІ, зазначення його використання та відповідальності учня.", 0]
+    ]
+  },
+
+  {
+    id: "implementation",
+    part: "final",
+    title: "Умови реалізації програми",
+    desc: "Реалістичність упровадження, моніторинг та оновлення програми.",
+    fields: [
+      ["implementationConditions", "Умови реалізації в закладі освіти", "textarea", "Чи відповідає програма наявним кадрам, обладнанню, часу та ресурсам?", 1],
+      ["monitoring", "Моніторинг якості реалізації", "textarea", "Як аналізуватимуться результати навчання та ефективність програми?", 1],
+      ["revision", "Порядок перегляду та оновлення", "textarea", "Коли та за яких умов переглядається програма?", 0],
       ["approval", "Схвалення програми", "textarea", "Педагогічна рада, дата, протокол.", 0]
     ]
   }
 ];
 
+const PARTS = {
+  intro: {
+    title: "I. ВСТУПНА ЧАСТИНА",
+    description: "Обґрунтування, мета, освітня траєкторія та практична спрямованість курсу."
+  },
+  main: {
+    title: "II. ОСНОВНА ЧАСТИНА",
+    description: "Очікувані результати, зміст програми та організація навчання."
+  },
+  final: {
+    title: "III. ПРИКІНЦЕВА ЧАСТИНА",
+    description: "Методичні рекомендації, цифрові ресурси, оцінювання та умови реалізації."
+  }
+};
+
 const STORAGE_KEY = "progedu-draft-v1";
+
+/* =========================================================
+   2. ПОЧАТКОВІ ДАНІ ТА СУМІСНІСТЬ
+   ========================================================= */
 
 const blank = {
   meta: {},
@@ -184,14 +326,19 @@ function normalizeData(saved) {
     module: topic.module || "",
     title: topic.title || "",
     hours: topic.hours === "" || topic.hours === null ||
-      topic.hours === undefined
-      ? ""
-      : Number(topic.hours),
+      topic.hours === undefined ? "" : Number(topic.hours),
+
+    // Старі дані activity зберігаються.
+    // Нові поля додаються без видалення наявної інформації.
+    content: topic.content || "",
     activity: topic.activity || "",
     result: topic.result || "",
+    equipment: topic.equipment || "",
+
     periodId: result.planning.periods.some(
       period => period.id === topic.periodId
     ) ? topic.periodId : firstPeriodId,
+
     date: topic.date || "",
     weekType: topic.weekType || ""
   }));
@@ -202,6 +349,7 @@ function normalizeData(saved) {
 function loadData() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+
     if (saved && typeof saved === "object") {
       return normalizeData(saved);
     }
@@ -218,6 +366,7 @@ function save(show = true) {
 
     if ($("#saveState")) {
       $("#saveState").textContent = "Збережено локально";
+
       if ($("#saveState").previousElementSibling) {
         $("#saveState").previousElementSibling.style.background = "#26b47a";
       }
@@ -259,35 +408,76 @@ function markUnsaved() {
   if ($("#saveState")) {
     $("#saveState").textContent = "Є незбережені зміни";
   }
+
   if ($("#sectionStatus")) {
     $("#sectionStatus").textContent = "Є незбережені зміни";
   }
 }
 
 /* =========================================================
-   РОЗДІЛИ ПРОГРАМИ
+   3. РОЗДІЛИ ПРОГРАМИ
    ========================================================= */
+
+function renderPartHeading(section) {
+  const part = PARTS[section.part];
+
+  if (!part || !$("#sectionFields")) return;
+
+  const previous = sections[sections.indexOf(section) - 1];
+
+  if (!previous || previous.part !== section.part) {
+    const heading = document.createElement("div");
+    heading.className = "prog-part-heading";
+    heading.style.cssText = `
+      padding:14px 16px;margin:0 0 18px;
+      border-left:4px solid #3478d4;
+      background:#f1f6fc;border-radius:8px;
+    `;
+
+    heading.innerHTML = `
+      <strong style="display:block;font-size:15px;color:#20304a">
+        ${esc(part.title)}
+      </strong>
+      <span style="display:block;margin-top:5px;font-size:13px;color:#64748b">
+        ${esc(part.description)}
+      </span>
+    `;
+
+    $("#sectionFields").prepend(heading);
+  }
+}
 
 function renderSection(id) {
   current = id;
+
   const section = sections.find(item => item.id === id);
   if (!section) return;
 
+  const sectionNumber = sections.indexOf(section) + 1;
+
   if ($("#sectionKicker")) {
     $("#sectionKicker").textContent =
-      "РОЗДІЛ " + String(sections.indexOf(section) + 1).padStart(2, "0");
+      "РОЗДІЛ " + String(sectionNumber).padStart(2, "0");
   }
 
-  if ($("#sectionTitle")) $("#sectionTitle").textContent = section.title;
+  if ($("#sectionTitle")) {
+    $("#sectionTitle").textContent = section.title;
+  }
+
   if ($("#sectionDescription")) {
     $("#sectionDescription").textContent = section.desc;
   }
+
   if ($("#sectionFields")) {
     $("#sectionFields").innerHTML = section.fields.map(fieldHtml).join("");
+    renderPartHeading(section);
   }
 
   $$(".section-link").forEach(button => {
-    button.classList.toggle("selected", button.dataset.section === id);
+    button.classList.toggle(
+      "selected",
+      button.dataset.section === id
+    );
   });
 
   section.fields.forEach(field => {
@@ -298,7 +488,6 @@ function renderSection(id) {
       data.meta[field[0]] = element.value;
       markUnsaved();
       updateProgress();
-      updatePlanningSummary();
     });
 
     element.addEventListener("change", () => {
@@ -310,7 +499,7 @@ function renderSection(id) {
 
   if ($("#nextSection")) {
     $("#nextSection").textContent =
-      sections.indexOf(section) === sections.length - 1
+      sectionNumber === sections.length
         ? "Перейти до перевірки →"
         : "Наступний розділ →";
   }
@@ -322,24 +511,39 @@ function fieldHtml(field) {
   let html = "";
 
   if (type === "textarea") {
-    html = `<textarea id="f-${key}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`;
+    html = `
+      <textarea id="f-${key}"
+        placeholder="${esc(placeholder)}">${esc(value)}</textarea>
+    `;
   } else if (type === "select") {
-    html = `<select id="f-${key}">
-      <option value="">Оберіть варіант</option>
-      ${placeholder.map(option =>
-        `<option value="${esc(option)}" ${value === option ? "selected" : ""}>${esc(option)}</option>`
-      ).join("")}
-    </select>`;
+    html = `
+      <select id="f-${key}">
+        <option value="">Оберіть варіант</option>
+        ${placeholder.map(option => `
+          <option value="${esc(option)}"
+            ${value === option ? "selected" : ""}>
+            ${esc(option)}
+          </option>
+        `).join("")}
+      </select>
+    `;
   } else {
-    html = `<input id="f-${key}" type="${type}"
-      value="${esc(value)}" placeholder="${esc(placeholder)}">`;
+    html = `
+      <input id="f-${key}" type="${type}"
+        value="${esc(value)}"
+        placeholder="${esc(placeholder)}">
+    `;
   }
 
-  return `<div class="field ${full ? "full" : ""}">
-    <label for="f-${key}">${esc(label)}${full
-      ? ' <span style="color:#d45b5b">*</span>' : ""}</label>
-    ${html}
-  </div>`;
+  return `
+    <div class="field ${full ? "full" : ""}">
+      <label for="f-${key}">
+        ${esc(label)}
+        ${full ? ' <span style="color:#d45b5b">*</span>' : ""}
+      </label>
+      ${html}
+    </div>
+  `;
 }
 
 function updateProgress() {
@@ -355,23 +559,41 @@ function updateProgress() {
     $("#progressText").textContent =
       `Заповнено ${count} із ${sections.length} основних розділів`;
   }
-  if ($("#progressPercent")) $("#progressPercent").textContent = percent + "%";
-  if ($("#progressBar")) $("#progressBar").style.width = percent + "%";
-  if ($("#qualityPercent")) $("#qualityPercent").textContent = percent + "%";
-  if ($("#qualityBar")) $("#qualityBar").style.width = percent + "%";
+
+  if ($("#progressPercent")) {
+    $("#progressPercent").textContent = percent + "%";
+  }
+
+  if ($("#progressBar")) {
+    $("#progressBar").style.width = percent + "%";
+  }
+
+  if ($("#qualityPercent")) {
+    $("#qualityPercent").textContent = percent + "%";
+  }
+
+  if ($("#qualityBar")) {
+    $("#qualityBar").style.width = percent + "%";
+  }
 }
 
 /* =========================================================
-   ПЕРЕМИКАННЯ СТОРІНОК
+   4. ПЕРЕМИКАННЯ СТОРІНОК
    ========================================================= */
 
 function switchView(view) {
   $$(".view").forEach(element => {
-    element.classList.toggle("active", element.id === "view-" + view);
+    element.classList.toggle(
+      "active",
+      element.id === "view-" + view
+    );
   });
 
   $$(".nav-item[data-view]").forEach(button => {
-    button.classList.toggle("active", button.dataset.view === view);
+    button.classList.toggle(
+      "active",
+      button.dataset.view === view
+    );
   });
 
   const titles = {
@@ -390,13 +612,15 @@ function switchView(view) {
     renderTopics();
   }
 
-  if (view === "quality") renderQuality();
+  if (view === "quality") {
+    renderQuality();
+  }
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 /* =========================================================
-   СИСТЕМА ПЛАНУВАННЯ 0.4
+   5. СИСТЕМА ПЛАНУВАННЯ
    ========================================================= */
 
 function getPeriod(id) {
@@ -429,13 +653,16 @@ function getPeriodExpectedHours(period) {
 function getPeriodPlannedHours(periodId) {
   return data.topics.reduce((sum, topic) => {
     if (topic.periodId !== periodId) return sum;
-    return sum + (topic.hours === "" ? 0 : Number(topic.hours) || 0);
+
+    return sum +
+      (topic.hours === "" ? 0 : Number(topic.hours) || 0);
   }, 0);
 }
 
 function getTotalTopicHours() {
   return data.topics.reduce((sum, topic) => {
-    return sum + (topic.hours === "" ? 0 : Number(topic.hours) || 0);
+    return sum +
+      (topic.hours === "" ? 0 : Number(topic.hours) || 0);
   }, 0);
 }
 
@@ -462,26 +689,36 @@ function renderPlanningPanel() {
   if (!panel) {
     panel = document.createElement("div");
     panel.id = "planningPanel";
+
     panel.style.cssText = `
-      margin:0 0 22px;padding:20px;border:1px solid #dce4ef;
-      border-radius:14px;background:#f7f9fc;color:#20304a;
+      margin:0 0 22px;padding:20px;
+      border:1px solid #dce4ef;border-radius:14px;
+      background:#f7f9fc;color:#20304a;
     `;
+
     table.parentNode.insertBefore(panel, table);
   }
 
   const periods = data.planning.periods;
 
   panel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;gap:12px;
-      align-items:center;flex-wrap:wrap">
+    <div style="display:flex;justify-content:space-between;
+      gap:12px;align-items:center;flex-wrap:wrap">
+
       <div>
-        <h3 style="margin:0 0 5px">Параметри навчального планування</h3>
+        <h3 style="margin:0 0 5px">
+          Параметри навчального планування
+        </h3>
+
         <p style="margin:0;color:#64748b;font-size:13px">
           Налаштуйте тип планування, періоди, кількість тижнів,
           години та графік занять.
         </p>
       </div>
-      <span style="font-size:12px;color:#64748b">PROG EDU 0.5</span>
+
+      <span style="font-size:12px;color:#64748b">
+        PROG EDU 0.6
+      </span>
     </div>
 
     <div style="margin-top:16px">
@@ -489,15 +726,28 @@ function renderPlanningPanel() {
         style="display:block;font-weight:700;margin-bottom:6px">
         Тип планування
       </label>
+
       <select id="planningMode" style="width:100%;max-width:420px">
-        <option value="annual" ${data.planning.mode === "annual" ? "selected" : ""}>Річне</option>
-        <option value="semester" ${data.planning.mode === "semester" ? "selected" : ""}>Семестрове</option>
-        <option value="calendar" ${data.planning.mode === "calendar" ? "selected" : ""}>Календарне</option>
+        <option value="annual"
+          ${data.planning.mode === "annual" ? "selected" : ""}>
+          Річне
+        </option>
+
+        <option value="semester"
+          ${data.planning.mode === "semester" ? "selected" : ""}>
+          Семестрове
+        </option>
+
+        <option value="calendar"
+          ${data.planning.mode === "calendar" ? "selected" : ""}>
+          Календарне
+        </option>
       </select>
     </div>
 
     <div id="periodsList"
       style="display:grid;gap:12px;margin-top:16px">
+
       ${periods.map((period, index) => {
         const expected = getPeriodExpectedHours(period);
 
@@ -508,7 +758,9 @@ function renderPlanningPanel() {
 
             <div style="display:flex;justify-content:space-between;
               align-items:center;gap:8px;flex-wrap:wrap">
+
               <strong>Період ${index + 1}</strong>
+
               <button type="button" class="btn btn-light"
                 data-remove-period="${esc(period.id)}"
                 ${periods.length === 1 ? "disabled" : ""}>
@@ -524,6 +776,7 @@ function renderPlanningPanel() {
                 <label style="display:block;font-size:12px;margin-bottom:5px">
                   Назва періоду
                 </label>
+
                 <input data-period-field="name"
                   data-period-id="${esc(period.id)}"
                   value="${esc(period.name)}"
@@ -534,6 +787,7 @@ function renderPlanningPanel() {
                 <label style="display:block;font-size:12px;margin-bottom:5px">
                   Навчальних тижнів
                 </label>
+
                 <input type="number" min="0" step="1"
                   data-period-field="weeks"
                   data-period-id="${esc(period.id)}"
@@ -545,6 +799,7 @@ function renderPlanningPanel() {
                 <label style="display:block;font-size:12px;margin-bottom:5px">
                   Годин на навчальний тиждень
                 </label>
+
                 <input type="number" min="0" step="0.5"
                   data-period-field="weeklyHours"
                   data-period-id="${esc(period.id)}"
@@ -556,11 +811,24 @@ function renderPlanningPanel() {
                 <label style="display:block;font-size:12px;margin-bottom:5px">
                   Періодичність занять
                 </label>
+
                 <select data-period-field="pattern"
                   data-period-id="${esc(period.id)}">
-                  <option value="weekly" ${period.pattern === "weekly" ? "selected" : ""}>Щотижня</option>
-                  <option value="AB" ${period.pattern === "AB" ? "selected" : ""}>Тиждень А / Б</option>
-                  <option value="custom" ${period.pattern === "custom" ? "selected" : ""}>Індивідуальні дати</option>
+
+                  <option value="weekly"
+                    ${period.pattern === "weekly" ? "selected" : ""}>
+                    Щотижня
+                  </option>
+
+                  <option value="AB"
+                    ${period.pattern === "AB" ? "selected" : ""}>
+                    Тиждень А / Б
+                  </option>
+
+                  <option value="custom"
+                    ${period.pattern === "custom" ? "selected" : ""}>
+                    Індивідуальні дати
+                  </option>
                 </select>
               </div>
 
@@ -569,10 +837,19 @@ function renderPlanningPanel() {
                   <label style="display:block;font-size:12px;margin-bottom:5px">
                     Перший тиждень
                   </label>
+
                   <select data-period-field="startWeek"
                     data-period-id="${esc(period.id)}">
-                    <option value="A" ${period.startWeek === "A" ? "selected" : ""}>Тиждень А</option>
-                    <option value="B" ${period.startWeek === "B" ? "selected" : ""}>Тиждень Б</option>
+
+                    <option value="A"
+                      ${period.startWeek === "A" ? "selected" : ""}>
+                      Тиждень А
+                    </option>
+
+                    <option value="B"
+                      ${period.startWeek === "B" ? "selected" : ""}>
+                      Тиждень Б
+                    </option>
                   </select>
                 </div>
               ` : ""}
@@ -587,7 +864,9 @@ function renderPlanningPanel() {
                   <label style="display:block;font-size:12px;margin-bottom:5px">
                     Дата початку періоду
                   </label>
-                  <input type="date" data-period-field="startDate"
+
+                  <input type="date"
+                    data-period-field="startDate"
                     data-period-id="${esc(period.id)}"
                     value="${esc(period.startDate)}">
                 </div>
@@ -596,7 +875,9 @@ function renderPlanningPanel() {
                   <label style="display:block;font-size:12px;margin-bottom:5px">
                     Дата завершення періоду
                   </label>
-                  <input type="date" data-period-field="endDate"
+
+                  <input type="date"
+                    data-period-field="endDate"
                     data-period-id="${esc(period.id)}"
                     value="${esc(period.endDate)}">
                 </div>
@@ -605,7 +886,9 @@ function renderPlanningPanel() {
 
             <div style="margin-top:12px;padding:10px;
               background:#f1f5f9;border-radius:8px;font-size:13px">
+
               <strong>Орієнтовний обсяг:</strong>
+
               ${period.pattern === "custom"
                 ? "визначається за індивідуальними датами"
                 : expected === null
@@ -635,7 +918,8 @@ function renderPlanningPanel() {
     <p style="font-size:12px;color:#64748b;margin:12px 0 0">
       Кількість навчальних тижнів задається вручну.
       Канікули, святкові дні, перенесення та особливості розкладу
-      потрібно враховувати самостійно. Розрахунок не змінює години тем.
+      потрібно враховувати самостійно.
+      Розрахунок не змінює години тем.
     </p>
   `;
 
@@ -685,7 +969,9 @@ function renderPlanningPanel() {
       ).id;
 
       data.topics.forEach(topic => {
-        if (topic.periodId === id) topic.periodId = firstId;
+        if (topic.periodId === id) {
+          topic.periodId = firstId;
+        }
       });
 
       data.planning.periods = data.planning.periods.filter(
@@ -723,7 +1009,7 @@ function renderPlanningPanel() {
 }
 
 /* =========================================================
-   ПІДСУМОК І ПЕРЕВІРКА ГОДИН
+   6. ПІДСУМОК І ПЕРЕВІРКА ГОДИН
    ========================================================= */
 
 function updatePlanningSummary() {
@@ -731,7 +1017,6 @@ function updatePlanningSummary() {
   if (!target) return;
 
   const periods = data.planning.periods;
-
   const expectedValues = periods.map(getPeriodExpectedHours);
   const allExpectedKnown = expectedValues.every(value => value !== null);
 
@@ -746,7 +1031,8 @@ function updatePlanningSummary() {
     : null;
 
   const hasPassportHours = passportHours !== null &&
-    Number.isFinite(passportHours) && passportHours >= 0;
+    Number.isFinite(passportHours) &&
+    passportHours >= 0;
 
   const difference = allExpectedKnown
     ? plannedTotal - expectedTotal
@@ -776,15 +1062,20 @@ function updatePlanningSummary() {
       <div style="display:flex;justify-content:space-between;
         gap:10px;flex-wrap:wrap;padding:9px 0;
         border-bottom:1px solid #e2e8f0;font-size:13px">
+
         <strong>${esc(period.name)}</strong>
+
         <span>У темах: ${formatNumber(planned)} год.</span>
+
         <span style="color:#64748b">${esc(message)}</span>
       </div>
     `;
   }).join("");
 
   target.innerHTML = `
-    <h4 style="margin:0 0 10px">Контроль навчального часу</h4>
+    <h4 style="margin:0 0 10px">
+      Контроль навчального часу
+    </h4>
 
     <div style="display:grid;
       grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
@@ -792,9 +1083,11 @@ function updatePlanningSummary() {
 
       <div style="padding:13px;background:#fff;
         border:1px solid #dce4ef;border-radius:9px">
+
         <div style="font-size:12px;color:#64748b">
           Розрахункові години періодів
         </div>
+
         <strong style="font-size:22px">
           ${expectedTotal === null ? "—" : formatNumber(expectedTotal)}
         </strong>
@@ -802,9 +1095,11 @@ function updatePlanningSummary() {
 
       <div style="padding:13px;background:#fff;
         border:1px solid #dce4ef;border-radius:9px">
+
         <div style="font-size:12px;color:#64748b">
           Години в тематичному плані
         </div>
+
         <strong style="font-size:22px">
           ${formatNumber(plannedTotal)}
         </strong>
@@ -812,9 +1107,11 @@ function updatePlanningSummary() {
 
       <div style="padding:13px;background:#fff;
         border:1px solid #dce4ef;border-radius:9px">
+
         <div style="font-size:12px;color:#64748b">
           Години в паспорті
         </div>
+
         <strong style="font-size:22px">
           ${hasPassportHours ? formatNumber(passportHours) : "—"}
         </strong>
@@ -823,7 +1120,10 @@ function updatePlanningSummary() {
 
     <div style="margin-top:12px;padding:12px;background:#fff;
       border:1px solid #dce4ef;border-radius:9px">
-      <strong style="font-size:13px">Перевірка розбіжностей</strong>
+
+      <strong style="font-size:13px">
+        Перевірка розбіжностей
+      </strong>
 
       ${allExpectedKnown ? `
         <p style="font-size:13px;margin:8px 0 0">
@@ -855,7 +1155,11 @@ function updatePlanningSummary() {
 
     <div style="margin-top:12px;padding:12px;background:#fff;
       border:1px solid #dce4ef;border-radius:9px">
-      <strong style="font-size:13px">За окремими періодами</strong>
+
+      <strong style="font-size:13px">
+        За окремими періодами
+      </strong>
+
       ${periodRows}
     </div>
 
@@ -867,12 +1171,33 @@ function updatePlanningSummary() {
 }
 
 /* =========================================================
-   ТЕМАТИЧНЕ ПЛАНУВАННЯ
+   7. ТЕМАТИЧНЕ ПЛАНУВАННЯ 0.6
    ========================================================= */
+
+function prepareTopicsTable() {
+  const table = $("#topicsBody")?.closest("table");
+  if (!table) return;
+
+  const headerRow = table.querySelector("thead tr");
+  if (!headerRow) return;
+
+  headerRow.innerHTML = `
+    <th>№</th>
+    <th>Тема / розділ / модуль</th>
+    <th>Години</th>
+    <th>Пропонований зміст</th>
+    <th>Види навчальної діяльності</th>
+    <th>Очікувані результати</th>
+    <th>Засоби навчання / обладнання</th>
+    <th>Дії</th>
+  `;
+}
 
 function renderTopics() {
   const body = $("#topicsBody");
   if (!body) return;
+
+  prepareTopicsTable();
 
   const periods = data.planning.periods;
   const firstPeriodId = periods[0].id;
@@ -895,7 +1220,7 @@ function renderTopics() {
       <tr>
         <td>${index + 1}</td>
 
-        <td>
+        <td style="min-width:180px">
           <input data-i="${index}" data-k="title"
             value="${esc(topic.title)}"
             placeholder="Назва теми">
@@ -907,6 +1232,7 @@ function renderTopics() {
 
           <select data-i="${index}" data-k="periodId"
             style="margin-top:7px;width:100%">
+
             ${periods.map(item => `
               <option value="${esc(item.id)}"
                 ${selectedPeriod === item.id ? "selected" : ""}>
@@ -917,7 +1243,10 @@ function renderTopics() {
 
           ${showDate ? `
             <label style="display:block;font-size:11px;
-              color:#64748b;margin-top:7px">Дата заняття</label>
+              color:#64748b;margin-top:7px">
+              Дата заняття
+            </label>
+
             <input type="date" data-i="${index}" data-k="date"
               value="${esc(topic.date)}"
               style="margin-top:3px;width:100%">
@@ -925,31 +1254,53 @@ function renderTopics() {
 
           ${showWeekType ? `
             <label style="display:block;font-size:11px;
-              color:#64748b;margin-top:7px">Тип тижня</label>
+              color:#64748b;margin-top:7px">
+              Тип тижня
+            </label>
+
             <select data-i="${index}" data-k="weekType"
               style="margin-top:3px;width:100%">
+
               <option value="">Оберіть тиждень</option>
-              <option value="A" ${topic.weekType === "A" ? "selected" : ""}>Тиждень А</option>
-              <option value="B" ${topic.weekType === "B" ? "selected" : ""}>Тиждень Б</option>
+
+              <option value="A"
+                ${topic.weekType === "A" ? "selected" : ""}>
+                Тиждень А
+              </option>
+
+              <option value="B"
+                ${topic.weekType === "B" ? "selected" : ""}>
+                Тиждень Б
+              </option>
             </select>
           ` : ""}
         </td>
 
-        <td>
+        <td style="min-width:75px">
           <input data-i="${index}" data-k="hours"
             type="number" min="0" step="0.5"
             value="${topic.hours === "" ? "" : esc(topic.hours)}"
             placeholder="—" style="width:75px">
         </td>
 
-        <td>
-          <textarea data-i="${index}" data-k="activity"
-            placeholder="Зміст, діяльність">${esc(topic.activity)}</textarea>
+        <td style="min-width:190px">
+          <textarea data-i="${index}" data-k="content"
+            placeholder="Пропонований зміст">${esc(topic.content)}</textarea>
         </td>
 
-        <td>
+        <td style="min-width:190px">
+          <textarea data-i="${index}" data-k="activity"
+            placeholder="Види навчальної діяльності">${esc(topic.activity)}</textarea>
+        </td>
+
+        <td style="min-width:190px">
           <textarea data-i="${index}" data-k="result"
-            placeholder="Очікуваний результат">${esc(topic.result)}</textarea>
+            placeholder="Очікувані результати">${esc(topic.result)}</textarea>
+        </td>
+
+        <td style="min-width:190px">
+          <textarea data-i="${index}" data-k="equipment"
+            placeholder="Засоби навчання, обладнання">${esc(topic.equipment)}</textarea>
         </td>
 
         <td>
@@ -1018,9 +1369,11 @@ function updateTopicTotals() {
   if ($("#plannedHours")) {
     $("#plannedHours").textContent = formatNumber(hours);
   }
+
   if ($("#topicCount")) {
     $("#topicCount").textContent = data.topics.length;
   }
+
   if ($("#totalHours")) {
     $("#totalHours").textContent = data.meta.hours || "—";
   }
@@ -1029,7 +1382,7 @@ function updateTopicTotals() {
 }
 
 /* =========================================================
-   ПЕРЕВІРКА ПРОГРАМИ
+   8. ПЕРЕВІРКА ПРОГРАМИ
    ========================================================= */
 
 function renderQuality() {
@@ -1042,16 +1395,22 @@ function renderQuality() {
 
     const complete = filled === required.length;
 
-    return `<div class="quality-row">
-      <span>${esc(section.title)}</span>
-      <span class="${complete ? "ok" : ""}">
-        ${complete ? "✓ Заповнено" : `Не завершено (${filled}/${required.length})`}
-      </span>
-    </div>`;
+    return `
+      <div class="quality-row">
+        <span>${esc(section.title)}</span>
+
+        <span class="${complete ? "ok" : ""}">
+          ${complete
+            ? "✓ Заповнено"
+            : `Не завершено (${filled}/${required.length})`}
+        </span>
+      </div>
+    `;
   }).join("");
 
   const total = sections.filter(section => {
     const required = section.fields.filter(field => field[4]);
+
     return required.every(field =>
       String(data.meta[field[0]] || "").trim()
     );
@@ -1059,15 +1418,23 @@ function renderQuality() {
 
   const percent = Math.round(total / sections.length * 100);
 
-  if ($("#qualityList")) $("#qualityList").innerHTML = rows;
-  if ($("#qualityPercent")) $("#qualityPercent").textContent = percent + "%";
-  if ($("#qualityBar")) $("#qualityBar").style.width = percent + "%";
+  if ($("#qualityList")) {
+    $("#qualityList").innerHTML = rows;
+  }
+
+  if ($("#qualityPercent")) {
+    $("#qualityPercent").textContent = percent + "%";
+  }
+
+  if ($("#qualityBar")) {
+    $("#qualityBar").style.width = percent + "%";
+  }
 
   updateTopicTotals();
 }
 
 /* =========================================================
-   ІМПОРТ ДОКУМЕНТІВ 0.5
+   9. ІМПОРТ ДОКУМЕНТІВ
    ========================================================= */
 
 const fileInput = $("#fileInput");
@@ -1075,7 +1442,9 @@ const fileInput = $("#fileInput");
 if (fileInput) {
   fileInput.addEventListener("change", event => {
     const file = event.target.files[0];
+
     if (file) handleFile(file);
+
     event.target.value = "";
   });
 }
@@ -1097,14 +1466,12 @@ if (dropZone) {
     dropZone.classList.remove("dragover");
 
     const file = event.dataTransfer.files[0];
+
     if (file) handleFile(file);
   });
 }
 
-/*
-  Відновлення рядків PDF за координатами текстових елементів.
-  Це краще зберігає структуру документа, ніж простий join(" ").
-*/
+/* Відновлення рядків PDF за координатами текстових елементів */
 
 function extractPdfPageText(items) {
   const textItems = items
@@ -1150,9 +1517,7 @@ function extractPdfPageText(items) {
       if (previous) {
         const gap = item.x - (previous.x + previous.width);
 
-        if (gap > 3) {
-          line += " ";
-        }
+        if (gap > 3) line += " ";
       }
 
       line += item.text;
@@ -1173,7 +1538,9 @@ async function handleFile(file) {
 
     } else if (extension === "docx") {
       if (!window.mammoth) {
-        throw new Error("Бібліотека DOCX не завантажилася. Перевірте інтернет.");
+        throw new Error(
+          "Бібліотека DOCX не завантажилася. Перевірте інтернет."
+        );
       }
 
       const result = await mammoth.extractRawText({
@@ -1184,7 +1551,9 @@ async function handleFile(file) {
 
     } else if (extension === "pdf") {
       if (!window.pdfjsLib) {
-        throw new Error("Бібліотека PDF не завантажилася. Перевірте інтернет.");
+        throw new Error(
+          "Бібліотека PDF не завантажилася. Перевірте інтернет."
+        );
       }
 
       pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -1221,8 +1590,13 @@ async function handleFile(file) {
 
     extractedDocumentText = extracted;
 
-    if ($("#extractedCard")) $("#extractedCard").hidden = false;
-    if ($("#importFileName")) $("#importFileName").textContent = file.name;
+    if ($("#extractedCard")) {
+      $("#extractedCard").hidden = false;
+    }
+
+    if ($("#importFileName")) {
+      $("#importFileName").textContent = file.name;
+    }
 
     if ($("#importMeta")) {
       $("#importMeta").textContent =
@@ -1245,31 +1619,33 @@ async function handleFile(file) {
 }
 
 /* =========================================================
-   АНАЛІЗ ДОКУМЕНТА
+   10. АНАЛІЗ ДОКУМЕНТА
    ========================================================= */
 
 function createImportTools() {
   let panel = $("#importTools");
 
-  if (panel) {
-    panel.remove();
-  }
+  if (panel) panel.remove();
 
   panel = document.createElement("div");
   panel.id = "importTools";
+
   panel.style.cssText = `
-    margin-top:20px;padding:20px;border:1px solid #dce4ef;
-    border-radius:14px;background:#f7f9fc;color:#20304a;
+    margin-top:20px;padding:20px;
+    border:1px solid #dce4ef;border-radius:14px;
+    background:#f7f9fc;color:#20304a;
   `;
 
   panel.innerHTML = `
-    <h3 style="margin:0 0 8px">Помічник імпорту PROG EDU 0.5</h3>
+    <h3 style="margin:0 0 8px">
+      Помічник імпорту PROG EDU 0.6
+    </h3>
 
     <p style="margin:0 0 15px;color:#64748b">
       Конструктор спробує розпізнати відомості про програму,
-      класи, години, модулі, очікувані результати,
-      зміст навчання та види діяльності.
-      Усі знайдені дані можна перевірити й відредагувати.
+      класи, години, мету, завдання, результати, зміст,
+      види діяльності та тематичні модулі.
+      Знайдені дані можна перевірити й відредагувати.
     </p>
 
     <button type="button" class="btn btn-primary" id="analyzeDocument">
@@ -1283,8 +1659,6 @@ function createImportTools() {
 
   $("#analyzeDocument").addEventListener("click", analyzeDocument);
 }
-
-/* Ключові слова для пошуку фрагментів */
 
 const fieldKeywords = [
   {
@@ -1349,11 +1723,11 @@ const fieldKeywords = [
     ]
   },
   {
-    key: "assessment",
-    label: "Оцінювання",
+    key: "criteria",
+    label: "Критерії оцінювання",
     patterns: [
-      /оцінювання\s+(?:результатів|навчальних)/i,
-      /критерії\s+оцінювання/i
+      /критерії\s+оцінювання/i,
+      /оцінювання\s+(?:результатів|навчальних)/i
     ]
   },
   {
@@ -1382,13 +1756,25 @@ const fieldKeywords = [
       /навчальні\s+ресурси/i,
       /рекомендовані\s+джерела/i
     ]
+  },
+  {
+    key: "equipment",
+    label: "Засоби навчання та обладнання",
+    patterns: [
+      /засоби\s+навчання/i,
+      /матеріально-технічне\s+забезпечення/i,
+      /обладнання\s+та\s+програмне\s+забезпечення/i
+    ]
+  },
+  {
+    key: "integrity",
+    label: "Академічна доброчесність",
+    patterns: [
+      /академічна\s+доброчесність/i,
+      /доброчесності/i
+    ]
   }
 ];
-
-/*
-  Витягує блок тексту після заголовка.
-  Зупиняється, коли зустрічає наступний відомий заголовок.
-*/
 
 function extractBlock(text, patterns) {
   const lines = text.split(/\r?\n/)
@@ -1405,7 +1791,9 @@ function extractBlock(text, patterns) {
       ""
     ).trim();
 
-    if (first.length > 20) collected.push(first);
+    if (first.length > 20) {
+      collected.push(first);
+    }
 
     for (let j = i + 1; j < Math.min(i + 9, lines.length); j++) {
       if (lines[j].length < 3) continue;
@@ -1424,19 +1812,21 @@ function extractBlock(text, patterns) {
     }
 
     const value = collected.join("\n").trim();
-    if (value.length > 10) return value.slice(0, 5000);
+
+    if (value.length > 10) {
+      return value.slice(0, 5000);
+    }
   }
 
   return "";
 }
-
-/* Пошук першого відповідного рядка */
 
 function findMatchingLine(text, patterns) {
   const lines = text.split(/\r?\n/);
 
   for (const line of lines) {
     const trimmed = line.trim();
+
     if (patterns.some(pattern => pattern.test(trimmed))) {
       return trimmed;
     }
@@ -1444,8 +1834,6 @@ function findMatchingLine(text, patterns) {
 
   return "";
 }
-
-/* Витягування кількості годин з тексту */
 
 function extractHours(text) {
   const patterns = [
@@ -1456,13 +1844,12 @@ function extractHours(text) {
 
   for (const pattern of patterns) {
     const match = text.match(pattern);
+
     if (match) return Number(match[1]);
   }
 
   return "";
 }
-
-/* Визначення класів */
 
 function extractGrades(text) {
   const patterns = [
@@ -1474,19 +1861,14 @@ function extractGrades(text) {
 
   for (const pattern of patterns) {
     const match = text.match(pattern);
-    if (match) return match[1].replace(/\s+/g, "") + " класи";
+
+    if (match) {
+      return match[1].replace(/\s+/g, "") + " класи";
+    }
   }
 
   return "";
 }
-
-/*
-  Розпізнавання тематичних модулів.
-  Підтримує різні поширені варіанти:
-  1. Назва розділу — 11 год.
-  Розділ 1. Назва — 11 годин
-  Назва розділу 11
-*/
 
 function extractTopicsFromText(text) {
   const lines = text.split(/\r?\n/)
@@ -1508,6 +1890,7 @@ function extractTopicsFromText(text) {
 
     for (let i = 0; i < patterns.length; i++) {
       const match = line.match(patterns[i]);
+
       if (!match) continue;
 
       if (i === 2) {
@@ -1546,12 +1929,6 @@ function extractTopicsFromText(text) {
   return topics.slice(0, 150);
 }
 
-/*
-  Для табличних модельних програм:
-  шукаємо рядки, які містять назву модуля та години.
-  Результати й зміст залишаємо окремими фрагментами.
-*/
-
 function extractStructuredModules(text) {
   const lines = text.split(/\r?\n/)
     .map(line => line.replace(/\s+/g, " ").trim())
@@ -1578,6 +1955,7 @@ function extractStructuredModules(text) {
     if (title.length < 5) return;
 
     const nearby = lines.slice(index, index + 3).join(" ");
+
     const hoursMatch = nearby.match(
       /(\d{1,3})\s*(?:год|години|годин|год\.)/i
     );
@@ -1585,6 +1963,7 @@ function extractStructuredModules(text) {
     const key = title.toLowerCase();
 
     if (seen.has(key)) return;
+
     seen.add(key);
 
     modules.push({
@@ -1598,11 +1977,6 @@ function extractStructuredModules(text) {
   return modules;
 }
 
-/*
-  Спроба знайти навчальні колонки модельної програми.
-  Це попередній аналіз тексту, а не повне відновлення таблиць.
-*/
-
 function extractColumnBlocks(text) {
   const lines = text.split(/\r?\n/)
     .map(line => line.trim())
@@ -1611,7 +1985,8 @@ function extractColumnBlocks(text) {
   const result = {
     results: [],
     content: [],
-    activity: []
+    activity: [],
+    equipment: []
   };
 
   let currentColumn = "";
@@ -1632,6 +2007,11 @@ function extractColumnBlocks(text) {
       return;
     }
 
+    if (/засоби навчання|обладнання/i.test(line)) {
+      currentColumn = "equipment";
+      return;
+    }
+
     if (/^(--- сторінка|сторінка \d+)/i.test(line)) {
       currentColumn = "";
       return;
@@ -1645,7 +2025,8 @@ function extractColumnBlocks(text) {
   return {
     results: result.results.join("\n").slice(0, 8000),
     content: result.content.join("\n").slice(0, 8000),
-    activity: result.activity.join("\n").slice(0, 8000)
+    activity: result.activity.join("\n").slice(0, 8000),
+    equipment: result.equipment.join("\n").slice(0, 8000)
   };
 }
 
@@ -1676,8 +2057,6 @@ function analyzeDocument() {
 
   importCandidates = [];
 
-  /* Звичайні текстові поля */
-
   fieldKeywords.forEach(item => {
     const value = extractBlock(text, item.patterns);
 
@@ -1686,23 +2065,21 @@ function analyzeDocument() {
     }
   });
 
-  /* Окремо шукаємо класи */
-
   const grades = extractGrades(text);
 
   if (grades) {
     addCandidate("grades", "Класи", grades);
   }
 
-  /* Окремо шукаємо загальну кількість годин */
-
   const hours = extractHours(text);
 
   if (hours !== "") {
-    addCandidate("hours", "Загальна кількість годин", String(hours));
+    addCandidate(
+      "hours",
+      "Загальна кількість годин",
+      String(hours)
+    );
   }
-
-  /* Назва документа — якщо не знайшли заголовок */
 
   if (!importCandidates.some(item => item.key === "title")) {
     const titleLine = findMatchingLine(text, [
@@ -1715,8 +2092,6 @@ function analyzeDocument() {
     }
   }
 
-  /* Розпізнавання тематичних модулів */
-
   let topicCandidates = extractTopicsFromText(text);
 
   if (topicCandidates.length < 2) {
@@ -1726,8 +2101,6 @@ function analyzeDocument() {
   if (topicCandidates.length) {
     importCandidates.push(...topicCandidates);
   }
-
-  /* Спроба витягнути три колонки */
 
   const columns = extractColumnBlocks(text);
 
@@ -1755,7 +2128,13 @@ function analyzeDocument() {
     );
   }
 
-  /* Фрагменти розподілу годин */
+  if (columns.equipment) {
+    addCandidate(
+      "equipment",
+      "Засоби навчання та обладнання (з таблиці)",
+      columns.equipment
+    );
+  }
 
   const periodMatches = text.match(
     /(?:І|1)[- ]?(?:й\s*)?семестр[\s\S]{0,100}?\d{1,3}\s*(?:год|годин)/gi
@@ -1773,7 +2152,7 @@ function analyzeDocument() {
 }
 
 /* =========================================================
-   ПОПЕРЕДНІЙ ПЕРЕГЛЯД РЕЗУЛЬТАТІВ ІМПОРТУ
+   11. ПОПЕРЕДНІЙ ПЕРЕГЛЯД РЕЗУЛЬТАТІВ ІМПОРТУ
    ========================================================= */
 
 function renderAnalysisResults() {
@@ -1789,6 +2168,7 @@ function renderAnalysisResults() {
         потрібні відомості вручну.
       </div>
     `;
+
     return;
   }
 
@@ -1809,7 +2189,11 @@ function renderAnalysisResults() {
   `;
 
   if (fields.length) {
-    html += `<h4 style="margin:16px 0 8px">Відомості про програму</h4>`;
+    html += `
+      <h4 style="margin:16px 0 8px">
+        Відомості про програму
+      </h4>
+    `;
 
     fields.forEach(item => {
       const index = importCandidates.indexOf(item);
@@ -1820,8 +2204,10 @@ function renderAnalysisResults() {
 
           <label style="display:flex;gap:9px;align-items:center;
             font-weight:700">
+
             <input type="checkbox" class="import-check"
               data-index="${index}" checked>
+
             ${esc(item.label)}
           </label>
 
@@ -1893,6 +2279,7 @@ function renderAnalysisResults() {
           <label style="display:flex;gap:9px;align-items:center">
             <input type="checkbox" class="import-check"
               data-index="${index}">
+
             <strong>${esc(item.label)}</strong>
           </label>
 
@@ -1904,6 +2291,7 @@ function renderAnalysisResults() {
 
   html += `
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+
       <button type="button" class="btn btn-primary" id="applyImport">
         Перенести вибране до програми
       </button>
@@ -1974,12 +2362,14 @@ function renderAnalysisResults() {
 }
 
 /* =========================================================
-   ПЕРЕНЕСЕННЯ ДАНИХ ДО ПРОГРАМИ
+   12. ПЕРЕНЕСЕННЯ ДАНИХ ДО ПРОГРАМИ
    ========================================================= */
 
 function applyImport() {
   const selected = $$(".import-check:checked")
-    .map(checkbox => importCandidates[Number(checkbox.dataset.index)])
+    .map(checkbox =>
+      importCandidates[Number(checkbox.dataset.index)]
+    )
     .filter(Boolean);
 
   if (!selected.length) {
@@ -2001,7 +2391,9 @@ function applyImport() {
 
       if (existing && !confirm(
         `Поле «${item.label}» уже заповнене.\n\nЗамінити його імпортованим текстом?`
-      )) return;
+      )) {
+        return;
+      }
 
       data.meta[item.key] = value;
       fieldsCount++;
@@ -2021,8 +2413,10 @@ function applyImport() {
         module: "",
         title,
         hours: item.hours === "" ? "" : Number(item.hours),
+        content: "",
         activity: "",
         result: "",
+        equipment: "",
         periodId: firstPeriodId,
         date: "",
         weekType: ""
@@ -2038,7 +2432,9 @@ function applyImport() {
   renderTopics();
   updateProgress();
 
-  toast(`Перенесено: ${fieldsCount} фрагментів, тем: ${topicsCount}.`);
+  toast(
+    `Перенесено: ${fieldsCount} фрагментів, тем: ${topicsCount}.`
+  );
 
   if (confirm("Перейти до тематичного планування?")) {
     switchView("plan");
@@ -2048,7 +2444,7 @@ function applyImport() {
 }
 
 /* =========================================================
-   РЕЗЕРВНЕ КОПІЮВАННЯ ТА ВІДНОВЛЕННЯ
+   13. РЕЗЕРВНЕ КОПІЮВАННЯ ТА ВІДНОВЛЕННЯ
    ========================================================= */
 
 function addBackupButtons() {
@@ -2057,6 +2453,7 @@ function addBackupButtons() {
 
   if (!$("#backupBtn")) {
     const backup = document.createElement("button");
+
     backup.id = "backupBtn";
     backup.className = "btn btn-light";
     backup.textContent = "Резервна копія";
@@ -2068,6 +2465,7 @@ function addBackupButtons() {
 
   if (!$("#restoreBtn")) {
     const restore = document.createElement("button");
+
     restore.id = "restoreBtn";
     restore.className = "btn btn-light";
     restore.textContent = "Відновити";
@@ -2076,6 +2474,7 @@ function addBackupButtons() {
     actions.insertBefore(restore, $("#exportBtn"));
 
     const input = document.createElement("input");
+
     input.type = "file";
     input.accept = ".json,application/json";
     input.id = "restoreInput";
@@ -2093,7 +2492,7 @@ function exportBackup() {
 
   const backup = {
     application: "PROG EDU",
-    version: "0.5",
+    version: "0.6",
     created: new Date().toISOString(),
     data
   };
@@ -2129,12 +2528,16 @@ async function restoreBackup(event) {
 
     if (!restored || typeof restored !== "object" ||
         !restored.meta || !Array.isArray(restored.topics)) {
-      throw new Error("Файл не схожий на резервну копію PROG EDU.");
+      throw new Error(
+        "Файл не схожий на резервну копію PROG EDU."
+      );
     }
 
     if (!confirm(
       "Відновити програму з файлу?\n\nПоточні дані буде замінено. Якщо вони потрібні, спершу створіть резервну копію."
-    )) return;
+    )) {
+      return;
+    }
 
     data = normalizeData(restored);
 
@@ -2155,7 +2558,7 @@ async function restoreBackup(event) {
 }
 
 /* =========================================================
-   ЕКСПОРТ DOCX
+   14. ЕКСПОРТ DOCX
    ========================================================= */
 
 if ($("#exportBtn")) {
@@ -2176,7 +2579,11 @@ async function exportDoc() {
 
   try {
     const {
-      Document, Packer, Paragraph, TextRun, HeadingLevel
+      Document,
+      Packer,
+      Paragraph,
+      TextRun,
+      HeadingLevel
     } = docx;
 
     const children = [
@@ -2184,25 +2591,52 @@ async function exportDoc() {
         text: title,
         heading: HeadingLevel.TITLE
       }),
+
       new Paragraph({
         text: "НАВЧАЛЬНА ПРОГРАМА",
         heading: HeadingLevel.HEADING_1
       })
     ];
 
+    const partWasPrinted = {
+      intro: false,
+      main: false,
+      final: false
+    };
+
     sections.forEach(section => {
+      if (!partWasPrinted[section.part]) {
+        children.push(new Paragraph({
+          text: PARTS[section.part].title,
+          heading: HeadingLevel.HEADING_1
+        }));
+
+        children.push(new Paragraph({
+          text: PARTS[section.part].description
+        }));
+
+        partWasPrinted[section.part] = true;
+      }
+
       children.push(new Paragraph({
         text: section.title,
-        heading: HeadingLevel.HEADING_1
+        heading: HeadingLevel.HEADING_2
       }));
 
       section.fields.forEach(field => {
         const value = meta[field[0]];
-        if (value === undefined || value === null || value === "") return;
+
+        if (value === undefined || value === null || value === "") {
+          return;
+        }
 
         children.push(new Paragraph({
           children: [
-            new TextRun({ text: field[1] + ": ", bold: true }),
+            new TextRun({
+              text: field[1] + ": ",
+              bold: true
+            }),
+
             new TextRun(String(value))
           ]
         }));
@@ -2210,7 +2644,7 @@ async function exportDoc() {
     });
 
     children.push(new Paragraph({
-      text: "ПАРАМЕТРИ НАВЧАЛЬНОГО ПЛАНУВАННЯ",
+      text: "ТЕМАТИЧНЕ ПЛАНУВАННЯ",
       heading: HeadingLevel.HEADING_1
     }));
 
@@ -2233,14 +2667,20 @@ async function exportDoc() {
         }`,
         `дати: ${period.startDate || "не визначено"} – ${period.endDate || "не визначено"}`,
         `розрахунковий обсяг: ${
-          expected === null ? "не визначено" : formatNumber(expected) + " год."
+          expected === null
+            ? "не визначено"
+            : formatNumber(expected) + " год."
         }`,
         `години в темах: ${formatNumber(getPeriodPlannedHours(period))} год.`
       ];
 
       children.push(new Paragraph({
         children: [
-          new TextRun({ text: period.name + ": ", bold: true }),
+          new TextRun({
+            text: period.name + ": ",
+            bold: true
+          }),
+
           new TextRun(details.join("; "))
         ]
       }));
@@ -2248,7 +2688,7 @@ async function exportDoc() {
 
     children.push(new Paragraph({
       text: "ЗАГАЛЬНИЙ КОНТРОЛЬ ГОДИН",
-      heading: HeadingLevel.HEADING_1
+      heading: HeadingLevel.HEADING_2
     }));
 
     children.push(new Paragraph({
@@ -2261,25 +2701,46 @@ async function exportDoc() {
 
     if (data.topics.length) {
       children.push(new Paragraph({
-        text: "ТЕМАТИЧНЕ ПЛАНУВАННЯ",
-        heading: HeadingLevel.HEADING_1
+        text: "ТЕМАТИЧНИЙ ПЛАН",
+        heading: HeadingLevel.HEADING_2
       }));
 
       data.topics.forEach((topic, index) => {
         const period = getPeriod(topic.periodId);
 
-        const details = [
-          `${index + 1}. ${topic.title || "Без назви"}`,
-          `Модуль: ${topic.module || "не вказано"}`,
-          `Період: ${period?.name || "Не визначено"}`,
-          `Години: ${topic.hours === "" ? "не вказано" : topic.hours}`,
-          topic.date ? `Дата: ${topic.date}` : "",
-          topic.weekType ? `Тиждень ${topic.weekType}` : "",
-          topic.activity ? `Зміст: ${topic.activity}` : "",
-          topic.result ? `Результат: ${topic.result}` : ""
-        ].filter(Boolean).join(" · ");
+        children.push(new Paragraph({
+          text: `${index + 1}. ${topic.title || "Без назви"}`,
+          heading: HeadingLevel.HEADING_3
+        }));
 
-        children.push(new Paragraph({ text: details }));
+        const topicFields = [
+          ["Модуль", topic.module],
+          ["Період", period?.name || "Не визначено"],
+          ["Години", topic.hours === "" ? "не вказано" : topic.hours],
+          ["Дата", topic.date],
+          ["Тип тижня", topic.weekType ? "Тиждень " + topic.weekType : ""],
+          ["Пропонований зміст", topic.content],
+          ["Види навчальної діяльності", topic.activity],
+          ["Очікувані результати", topic.result],
+          ["Засоби навчання / обладнання", topic.equipment]
+        ];
+
+        topicFields.forEach(([label, value]) => {
+          if (value === "" || value === undefined || value === null) {
+            return;
+          }
+
+          children.push(new Paragraph({
+            children: [
+              new TextRun({
+                text: label + ": ",
+                bold: true
+              }),
+
+              new TextRun(String(value))
+            ]
+          }));
+        });
       });
     }
 
@@ -2295,6 +2756,7 @@ async function exportDoc() {
     const link = document.createElement("a");
 
     link.href = url;
+
     link.download =
       (title.replace(/[^\p{L}\p{N}-]+/gu, "-") ||
         "navchalna-programa") + ".docx";
@@ -2313,7 +2775,7 @@ async function exportDoc() {
 }
 
 /* =========================================================
-   КНОПКИ ТА ЗАПУСК
+   15. КНОПКИ ТА ЗАПУСК
    ========================================================= */
 
 $$(".nav-item[data-view]").forEach(button => {
@@ -2336,7 +2798,9 @@ if ($("#newProgram")) {
   $("#newProgram").addEventListener("click", () => {
     if (!confirm(
       "Створити нову програму?\n\nПоточну чернетку буде замінено. Спершу експортуйте резервну копію, якщо вона потрібна."
-    )) return;
+    )) {
+      return;
+    }
 
     data = normalizeData(blank);
 
@@ -2351,7 +2815,9 @@ if ($("#newProgram")) {
 
 if ($("#nextSection")) {
   $("#nextSection").addEventListener("click", () => {
-    const index = sections.findIndex(section => section.id === current);
+    const index = sections.findIndex(
+      section => section.id === current
+    );
 
     if (index < sections.length - 1) {
       renderSection(sections[index + 1].id);
@@ -2367,8 +2833,10 @@ if ($("#addTopic")) {
       module: "",
       title: "",
       hours: "",
+      content: "",
       activity: "",
       result: "",
+      equipment: "",
       periodId: data.planning.periods[0].id,
       date: "",
       weekType: ""
@@ -2379,11 +2847,13 @@ if ($("#addTopic")) {
   });
 }
 
-/* Ініціалізація */
+/* =========================================================
+   16. ІНІЦІАЛІЗАЦІЯ
+   ========================================================= */
 
 addBackupButtons();
 renderSection("passport");
 updateProgress();
 renderTopics();
 
-console.log("PROG EDU 0.5 запущено успішно.");
+console.log("PROG EDU 0.6 запущено успішно.");
