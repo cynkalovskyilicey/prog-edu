@@ -1,8 +1,9 @@
 "use strict";
 
 /* =========================================================
-   PROG EDU 0.4
+   PROG EDU 0.5
    Універсальний конструктор навчальних програм
+   Покращений імпорт PDF / DOCX / TXT / MD
    ========================================================= */
 
 const sections = [
@@ -135,6 +136,7 @@ const blank = {
 let data = loadData();
 let current = "passport";
 let importCandidates = [];
+let extractedDocumentText = "";
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -479,7 +481,7 @@ function renderPlanningPanel() {
           години та графік занять.
         </p>
       </div>
-      <span style="font-size:12px;color:#64748b">PROG EDU 0.4</span>
+      <span style="font-size:12px;color:#64748b">PROG EDU 0.5</span>
     </div>
 
     <div style="margin-top:16px">
@@ -1065,7 +1067,7 @@ function renderQuality() {
 }
 
 /* =========================================================
-   ІМПОРТ ДОКУМЕНТІВ
+   ІМПОРТ ДОКУМЕНТІВ 0.5
    ========================================================= */
 
 const fileInput = $("#fileInput");
@@ -1097,6 +1099,68 @@ if (dropZone) {
     const file = event.dataTransfer.files[0];
     if (file) handleFile(file);
   });
+}
+
+/*
+  Відновлення рядків PDF за координатами текстових елементів.
+  Це краще зберігає структуру документа, ніж простий join(" ").
+*/
+
+function extractPdfPageText(items) {
+  const textItems = items
+    .filter(item => item.str && item.str.trim())
+    .map(item => ({
+      text: item.str.trim(),
+      x: item.transform ? item.transform[4] : 0,
+      y: item.transform ? item.transform[5] : 0,
+      width: item.width || 0
+    }));
+
+  if (!textItems.length) return "";
+
+  textItems.sort((a, b) => {
+    if (Math.abs(b.y - a.y) > 3) return b.y - a.y;
+    return a.x - b.x;
+  });
+
+  const rows = [];
+
+  textItems.forEach(item => {
+    let row = rows.find(existing =>
+      Math.abs(existing.y - item.y) <= 3
+    );
+
+    if (!row) {
+      row = { y: item.y, items: [] };
+      rows.push(row);
+    }
+
+    row.items.push(item);
+  });
+
+  rows.sort((a, b) => b.y - a.y);
+
+  return rows.map(row => {
+    row.items.sort((a, b) => a.x - b.x);
+
+    let line = "";
+    let previous = null;
+
+    row.items.forEach(item => {
+      if (previous) {
+        const gap = item.x - (previous.x + previous.width);
+
+        if (gap > 3) {
+          line += " ";
+        }
+      }
+
+      line += item.text;
+      previous = item;
+    });
+
+    return line.trim();
+  }).filter(Boolean).join("\n");
 }
 
 async function handleFile(file) {
@@ -1136,9 +1200,10 @@ async function handleFile(file) {
         const page = await pdf.getPage(pageNumber);
         const content = await page.getTextContent();
 
+        const pageText = extractPdfPageText(content.items);
+
         pages.push(
-          `\n\n--- СТОРІНКА ${pageNumber} ---\n` +
-          content.items.map(item => item.str).join(" ")
+          `\n\n--- СТОРІНКА ${pageNumber} ---\n${pageText}`
         );
       }
 
@@ -1149,8 +1214,12 @@ async function handleFile(file) {
     }
 
     if (!extracted.trim()) {
-      throw new Error("У документі не знайдено тексту. Можливо, PDF є сканом.");
+      throw new Error(
+        "У документі не знайдено тексту. Можливо, PDF є сканом. Для сканованих документів потрібен OCR."
+      );
     }
+
+    extractedDocumentText = extracted;
 
     if ($("#extractedCard")) $("#extractedCard").hidden = false;
     if ($("#importFileName")) $("#importFileName").textContent = file.name;
@@ -1181,7 +1250,10 @@ async function handleFile(file) {
 
 function createImportTools() {
   let panel = $("#importTools");
-  if (panel) return;
+
+  if (panel) {
+    panel.remove();
+  }
 
   panel = document.createElement("div");
   panel.id = "importTools";
@@ -1191,14 +1263,19 @@ function createImportTools() {
   `;
 
   panel.innerHTML = `
-    <h3 style="margin:0 0 8px">Помічник імпорту</h3>
+    <h3 style="margin:0 0 8px">Помічник імпорту PROG EDU 0.5</h3>
+
     <p style="margin:0 0 15px;color:#64748b">
-      Знайдемо можливі назви, години, мету, результати та теми.
-      Перевірте кожен фрагмент перед перенесенням.
+      Конструктор спробує розпізнати відомості про програму,
+      класи, години, модулі, очікувані результати,
+      зміст навчання та види діяльності.
+      Усі знайдені дані можна перевірити й відредагувати.
     </p>
+
     <button type="button" class="btn btn-primary" id="analyzeDocument">
       Аналізувати документ
     </button>
+
     <div id="analysisResults" style="margin-top:16px"></div>
   `;
 
@@ -1207,6 +1284,8 @@ function createImportTools() {
   $("#analyzeDocument").addEventListener("click", analyzeDocument);
 }
 
+/* Ключові слова для пошуку фрагментів */
+
 const fieldKeywords = [
   {
     key: "title",
@@ -1214,6 +1293,7 @@ const fieldKeywords = [
     patterns: [
       /назва навчального предмета/i,
       /назва курсу/i,
+      /модельна навчальна програма/i,
       /навчальна програма\s*[:«"]/i
     ]
   },
@@ -1221,60 +1301,99 @@ const fieldKeywords = [
     key: "grades",
     label: "Класи",
     patterns: [
-      /(?:для учнів|учні|класи?)\s*(?:[1-9]|1[0-2])\s*(?:[-–—]\s*(?:[1-9]|1[0-2]))?\s*клас/i
+      /(?:для учнів|учні|класи?)\s*(?:[1-9]|1[0-2])\s*(?:[-–—]\s*(?:[1-9]|1[0-2]))?\s*клас/i,
+      /\b10\s*[-–—]\s*12\s*класи\b/i,
+      /\b10\s*[-–—]\s*11\s*класи\b/i
     ]
   },
   {
     key: "hours",
     label: "Загальна кількість годин",
     patterns: [
-      /(?:усього|всього|загальна кількість|обсяг)\s*[:—-]?\s*\d+(?:[,.]\d+)?\s*(?:навчальних\s*)?год/i
+      /(?:усього|всього|загальна кількість|обсяг)\s*[:—-]?\s*\d+(?:[,.]\d+)?\s*(?:навчальних\s*)?год/i,
+      /\d{1,3}\s*годин\s*(?:на\s*)?(?:рік|навчальний\s*рік)/i
     ]
   },
   {
     key: "goal",
     label: "Мета програми",
-    patterns: [/мета\s+(?:навчальної\s+)?програми/i, /метою\s+(?:курсу|програми)/i]
+    patterns: [
+      /мета\s+(?:навчальної\s+)?програми/i,
+      /метою\s+(?:курсу|програми)/i,
+      /мета\s+навчального\s+предмета/i
+    ]
   },
   {
     key: "tasks",
     label: "Завдання програми",
-    patterns: [/завдання\s+(?:програми|курсу|навчання)/i]
+    patterns: [
+      /завдання\s+(?:програми|курсу|навчання)/i,
+      /основними\s+завданнями/i
+    ]
   },
   {
     key: "results",
     label: "Очікувані результати",
-    patterns: [/очікувані\s+результати/i, /результати\s+навчання/i]
+    patterns: [
+      /очікувані\s+результати/i,
+      /результати\s+навчання/i
+    ]
   },
   {
     key: "content",
     label: "Зміст навчального матеріалу",
-    patterns: [/зміст\s+(?:навчального\s+матеріалу|програми)/i, /основний\s+зміст/i]
+    patterns: [
+      /зміст\s+(?:навчального\s+матеріалу|програми)/i,
+      /пропонований\s+зміст/i,
+      /основний\s+зміст/i
+    ]
   },
   {
     key: "assessment",
     label: "Оцінювання",
-    patterns: [/оцінювання\s+(?:результатів|навчальних)/i, /критерії\s+оцінювання/i]
+    patterns: [
+      /оцінювання\s+(?:результатів|навчальних)/i,
+      /критерії\s+оцінювання/i
+    ]
   },
   {
     key: "competencies",
     label: "Компетентності",
-    patterns: [/ключові\s+компетентності/i, /предметні\s+компетентності/i]
+    patterns: [
+      /ключові\s+компетентності/i,
+      /предметні\s+компетентності/i,
+      /компетентнісний\s+потенціал/i
+    ]
   },
   {
     key: "methods",
     label: "Методи та форми навчання",
-    patterns: [/методи\s+(?:і|та)\s+форми\s+навчання/i, /форми\s+організації\s+навчання/i]
+    patterns: [
+      /методи\s+(?:і|та)\s+форми\s+навчання/i,
+      /форми\s+організації\s+навчання/i,
+      /види\s+навчальної\s+діяльності/i
+    ]
   },
   {
     key: "sources",
     label: "Навчальні ресурси",
-    patterns: [/навчально-методичне\s+забезпечення/i, /навчальні\s+ресурси/i, /рекомендовані\s+джерела/i]
+    patterns: [
+      /навчально-методичне\s+забезпечення/i,
+      /навчальні\s+ресурси/i,
+      /рекомендовані\s+джерела/i
+    ]
   }
 ];
 
+/*
+  Витягує блок тексту після заголовка.
+  Зупиняється, коли зустрічає наступний відомий заголовок.
+*/
+
 function extractBlock(text, patterns) {
-  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const lines = text.split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
 
   for (let i = 0; i < lines.length; i++) {
     if (!patterns.some(pattern => pattern.test(lines[i]))) continue;
@@ -1288,7 +1407,7 @@ function extractBlock(text, patterns) {
 
     if (first.length > 20) collected.push(first);
 
-    for (let j = i + 1; j < Math.min(i + 5, lines.length); j++) {
+    for (let j = i + 1; j < Math.min(i + 9, lines.length); j++) {
       if (lines[j].length < 3) continue;
 
       if (/^(розділ|тема|модуль|додаток|таблиця)\s*\d*/i.test(lines[j])) {
@@ -1305,10 +1424,246 @@ function extractBlock(text, patterns) {
     }
 
     const value = collected.join("\n").trim();
-    if (value.length > 10) return value.slice(0, 2500);
+    if (value.length > 10) return value.slice(0, 5000);
   }
 
   return "";
+}
+
+/* Пошук першого відповідного рядка */
+
+function findMatchingLine(text, patterns) {
+  const lines = text.split(/\r?\n/);
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (patterns.some(pattern => pattern.test(trimmed))) {
+      return trimmed;
+    }
+  }
+
+  return "";
+}
+
+/* Витягування кількості годин з тексту */
+
+function extractHours(text) {
+  const patterns = [
+    /(?:усього|всього|загальна кількість годин|обсяг програми)[^\d]{0,30}(\d{1,3})\s*(?:навчальних\s*)?год/i,
+    /(\d{1,3})\s*годин\s*(?:на\s*)?(?:рік|навчальний\s*рік)/i,
+    /(\d{1,3})\s*год\./i
+  ];
+
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) return Number(match[1]);
+  }
+
+  return "";
+}
+
+/* Визначення класів */
+
+function extractGrades(text) {
+  const patterns = [
+    /\b(10\s*[-–—]\s*12)\s*класи\b/i,
+    /\b(10\s*[-–—]\s*11)\s*класи\b/i,
+    /\b(10\s*[-–—]\s*12)\s*клас/i,
+    /\b(10\s*[-–—]\s*11)\s*клас/i
+  ];
+
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) return match[1].replace(/\s+/g, "") + " класи";
+  }
+
+  return "";
+}
+
+/*
+  Розпізнавання тематичних модулів.
+  Підтримує різні поширені варіанти:
+  1. Назва розділу — 11 год.
+  Розділ 1. Назва — 11 годин
+  Назва розділу 11
+*/
+
+function extractTopicsFromText(text) {
+  const lines = text.split(/\r?\n/)
+    .map(line => line.replace(/\s+/g, " ").trim())
+    .filter(line => line.length > 3 && line.length < 500);
+
+  const topics = [];
+  const seen = new Set();
+
+  const patterns = [
+    /^(?:(?:розділ|тема|модуль)\s*)?(\d{1,2})[.)]\s+(.+?)(?:\s+[-–—:]?\s*(\d{1,3})\s*(?:год|години|годин|год\.)?)?$/i,
+    /^(?:розділ|тема|модуль)\s+(\d{1,2})\s*[:.)-]\s*(.+)$/i,
+    /^(.{5,150}?)\s*[-–—]\s*(\d{1,3})\s*(?:год|години|годин|год\.)$/i
+  ];
+
+  lines.forEach(line => {
+    let title = "";
+    let hours = "";
+
+    for (let i = 0; i < patterns.length; i++) {
+      const match = line.match(patterns[i]);
+      if (!match) continue;
+
+      if (i === 2) {
+        title = match[1].trim();
+        hours = Number(match[2]) || "";
+      } else {
+        title = match[2].trim();
+        hours = Number(match[3]) || "";
+      }
+
+      break;
+    }
+
+    if (!title || title.length < 5) return;
+
+    if (/^(сторінка|таблиця|очікувані результати|пропонований зміст)/i.test(title)) {
+      return;
+    }
+
+    const normalized = title.toLowerCase()
+      .replace(/[.,;:]+$/g, "")
+      .trim();
+
+    if (seen.has(normalized)) return;
+
+    seen.add(normalized);
+
+    topics.push({
+      type: "topic",
+      label: `Тема ${topics.length + 1}`,
+      title,
+      hours
+    });
+  });
+
+  return topics.slice(0, 150);
+}
+
+/*
+  Для табличних модельних програм:
+  шукаємо рядки, які містять назву модуля та години.
+  Результати й зміст залишаємо окремими фрагментами.
+*/
+
+function extractStructuredModules(text) {
+  const lines = text.split(/\r?\n/)
+    .map(line => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  const modules = [];
+  const seen = new Set();
+
+  lines.forEach((line, index) => {
+    const match = line.match(
+      /(?:розділ|тема|модуль)\s*(\d{1,2})\s*[.:)]?\s*(.{5,180})/i
+    );
+
+    if (!match) return;
+
+    const number = match[1];
+    let title = match[2].trim();
+
+    title = title.replace(
+      /\s+\d{1,3}\s*(?:год|години|годин|год\.)\s*$/i,
+      ""
+    ).trim();
+
+    if (title.length < 5) return;
+
+    const nearby = lines.slice(index, index + 3).join(" ");
+    const hoursMatch = nearby.match(
+      /(\d{1,3})\s*(?:год|години|годин|год\.)/i
+    );
+
+    const key = title.toLowerCase();
+
+    if (seen.has(key)) return;
+    seen.add(key);
+
+    modules.push({
+      type: "topic",
+      label: `Розділ ${number}`,
+      title,
+      hours: hoursMatch ? Number(hoursMatch[1]) : ""
+    });
+  });
+
+  return modules;
+}
+
+/*
+  Спроба знайти навчальні колонки модельної програми.
+  Це попередній аналіз тексту, а не повне відновлення таблиць.
+*/
+
+function extractColumnBlocks(text) {
+  const lines = text.split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+
+  const result = {
+    results: [],
+    content: [],
+    activity: []
+  };
+
+  let currentColumn = "";
+
+  lines.forEach(line => {
+    if (/очікувані результати навчання/i.test(line)) {
+      currentColumn = "results";
+      return;
+    }
+
+    if (/пропонований зміст/i.test(line)) {
+      currentColumn = "content";
+      return;
+    }
+
+    if (/види навчальної діяльності/i.test(line)) {
+      currentColumn = "activity";
+      return;
+    }
+
+    if (/^(--- сторінка|сторінка \d+)/i.test(line)) {
+      currentColumn = "";
+      return;
+    }
+
+    if (currentColumn && line.length > 2) {
+      result[currentColumn].push(line);
+    }
+  });
+
+  return {
+    results: result.results.join("\n").slice(0, 8000),
+    content: result.content.join("\n").slice(0, 8000),
+    activity: result.activity.join("\n").slice(0, 8000)
+  };
+}
+
+function addCandidate(key, label, value) {
+  if (!String(value || "").trim()) return;
+
+  const existing = importCandidates.find(item =>
+    item.type === "field" && item.key === key
+  );
+
+  if (existing) return;
+
+  importCandidates.push({
+    type: "field",
+    key,
+    label,
+    value: String(value).trim()
+  });
 }
 
 function analyzeDocument() {
@@ -1321,51 +1676,86 @@ function analyzeDocument() {
 
   importCandidates = [];
 
+  /* Звичайні текстові поля */
+
   fieldKeywords.forEach(item => {
     const value = extractBlock(text, item.patterns);
 
     if (value) {
-      importCandidates.push({
-        type: "field",
-        key: item.key,
-        label: item.label,
-        value
-      });
+      addCandidate(item.key, item.label, value);
     }
   });
 
-  const lines = text.split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(line => line.length > 3 && line.length < 250);
+  /* Окремо шукаємо класи */
 
-  const topicCandidates = [];
-  const seen = new Set();
+  const grades = extractGrades(text);
 
-  lines.forEach(line => {
-    const match = line.match(
-      /^(?:(?:тема|модуль)\s*)?(\d{1,2})[.)]\s+(.+?)(?:\s+(\d{1,3})\s*(?:год|години|годин))?$/i
-    );
+  if (grades) {
+    addCandidate("grades", "Класи", grades);
+  }
 
-    if (match) {
-      const title = match[2].trim();
-      const hours = Number(match[3]) || "";
+  /* Окремо шукаємо загальну кількість годин */
 
-      if (title.length > 4 && !seen.has(title.toLowerCase())) {
-        seen.add(title.toLowerCase());
+  const hours = extractHours(text);
 
-        topicCandidates.push({
-          type: "topic",
-          label: `Тема ${topicCandidates.length + 1}`,
-          title,
-          hours
-        });
-      }
+  if (hours !== "") {
+    addCandidate("hours", "Загальна кількість годин", String(hours));
+  }
+
+  /* Назва документа — якщо не знайшли заголовок */
+
+  if (!importCandidates.some(item => item.key === "title")) {
+    const titleLine = findMatchingLine(text, [
+      /модельна навчальна програма/i,
+      /навчальна програма/i
+    ]);
+
+    if (titleLine) {
+      addCandidate("title", "Назва програми", titleLine);
     }
-  });
+  }
+
+  /* Розпізнавання тематичних модулів */
+
+  let topicCandidates = extractTopicsFromText(text);
+
+  if (topicCandidates.length < 2) {
+    topicCandidates = extractStructuredModules(text);
+  }
 
   if (topicCandidates.length) {
-    importCandidates.push(...topicCandidates.slice(0, 100));
+    importCandidates.push(...topicCandidates);
   }
+
+  /* Спроба витягнути три колонки */
+
+  const columns = extractColumnBlocks(text);
+
+  if (columns.results) {
+    addCandidate(
+      "results",
+      "Очікувані результати навчання (з таблиці)",
+      columns.results
+    );
+  }
+
+  if (columns.content) {
+    addCandidate(
+      "content",
+      "Пропонований зміст (з таблиці)",
+      columns.content
+    );
+  }
+
+  if (columns.activity) {
+    addCandidate(
+      "methods",
+      "Види навчальної діяльності (з таблиці)",
+      columns.activity
+    );
+  }
+
+  /* Фрагменти розподілу годин */
 
   const periodMatches = text.match(
     /(?:І|1)[- ]?(?:й\s*)?семестр[\s\S]{0,100}?\d{1,3}\s*(?:год|годин)/gi
@@ -1382,6 +1772,10 @@ function analyzeDocument() {
   renderAnalysisResults();
 }
 
+/* =========================================================
+   ПОПЕРЕДНІЙ ПЕРЕГЛЯД РЕЗУЛЬТАТІВ ІМПОРТУ
+   ========================================================= */
+
 function renderAnalysisResults() {
   const container = $("#analysisResults");
   if (!container) return;
@@ -1390,8 +1784,9 @@ function renderAnalysisResults() {
     container.innerHTML = `
       <div style="padding:15px;background:#fff;border-radius:10px">
         Не вдалося автоматично знайти структуровані фрагменти.
-        Скористайтеся повним текстом документа та перенесіть потрібні
-        відомості вручну.
+        Це не означає, що документ не підходить.
+        Можна скористатися повним текстом документа та перенести
+        потрібні відомості вручну.
       </div>
     `;
     return;
@@ -1405,9 +1800,11 @@ function renderAnalysisResults() {
     <div style="font-weight:700;margin-bottom:10px">
       Знайдено фрагментів: ${importCandidates.length}
     </div>
+
     <div style="font-size:13px;color:#64748b;margin-bottom:12px">
-      Позначте дані, які хочете перенести. Автоматичне розпізнавання
-      потрібно перевіряти.
+      Перевірте знайдені відомості. Автоматичний аналіз може
+      помилятися, особливо під час читання таблиць PDF.
+      Перед перенесенням можна відредагувати кожен фрагмент.
     </div>
   `;
 
@@ -1420,20 +1817,27 @@ function renderAnalysisResults() {
       html += `
         <div style="background:#fff;border:1px solid #dce4ef;
           border-radius:9px;padding:12px;margin-bottom:9px">
-          <label style="display:flex;gap:9px;align-items:center;font-weight:700">
+
+          <label style="display:flex;gap:9px;align-items:center;
+            font-weight:700">
             <input type="checkbox" class="import-check"
               data-index="${index}" checked>
             ${esc(item.label)}
           </label>
+
           <textarea class="import-value" data-index="${index}"
-            style="width:100%;margin-top:8px;min-height:75px">${esc(item.value)}</textarea>
+            style="width:100%;margin-top:8px;min-height:90px">${esc(item.value)}</textarea>
         </div>
       `;
     });
   }
 
   if (topics.length) {
-    html += `<h4 style="margin:18px 0 8px">Можливі теми</h4>`;
+    html += `
+      <h4 style="margin:18px 0 8px">
+        Тематичні розділи та модулі
+      </h4>
+    `;
 
     topics.forEach(item => {
       const index = importCandidates.indexOf(item);
@@ -1441,21 +1845,43 @@ function renderAnalysisResults() {
       html += `
         <div style="background:#fff;border:1px solid #dce4ef;
           border-radius:9px;padding:10px;margin-bottom:7px">
+
           <label style="display:flex;gap:9px;align-items:center">
             <input type="checkbox" class="import-check"
               data-index="${index}" checked>
-            <span>${esc(item.title)}</span>
-            <span style="margin-left:auto;color:#64748b">
+
+            <span style="flex:1">
+              <strong>${esc(item.title)}</strong>
+            </span>
+
+            <span style="color:#64748b;white-space:nowrap">
               ${item.hours !== "" ? item.hours + " год." : "години не визначено"}
             </span>
           </label>
+
+          <input class="import-topic-title"
+            data-index="${index}"
+            value="${esc(item.title)}"
+            style="width:100%;margin-top:7px"
+            aria-label="Назва теми">
+
+          <input class="import-topic-hours"
+            data-index="${index}"
+            type="number" min="0" step="0.5"
+            value="${item.hours === "" ? "" : esc(item.hours)}"
+            placeholder="Кількість годин"
+            style="width:150px;margin-top:6px">
         </div>
       `;
     });
   }
 
   if (notes.length) {
-    html += `<h4 style="margin:18px 0 8px">Фрагменти для перевірки вручну</h4>`;
+    html += `
+      <h4 style="margin:18px 0 8px">
+        Фрагменти для перевірки вручну
+      </h4>
+    `;
 
     notes.forEach(item => {
       const index = importCandidates.indexOf(item);
@@ -1463,10 +1889,13 @@ function renderAnalysisResults() {
       html += `
         <div style="background:#fff;border:1px solid #dce4ef;
           border-radius:9px;padding:10px;margin-bottom:7px">
+
           <label style="display:flex;gap:9px;align-items:center">
-            <input type="checkbox" class="import-check" data-index="${index}">
+            <input type="checkbox" class="import-check"
+              data-index="${index}">
             <strong>${esc(item.label)}</strong>
           </label>
+
           <p style="font-size:13px">${esc(item.value)}</p>
         </div>
       `;
@@ -1478,13 +1907,20 @@ function renderAnalysisResults() {
       <button type="button" class="btn btn-primary" id="applyImport">
         Перенести вибране до програми
       </button>
+
       <button type="button" class="btn btn-light" id="selectAllImport">
         Позначити все
       </button>
+
+      <button type="button" class="btn btn-light" id="unselectAllImport">
+        Зняти всі позначки
+      </button>
     </div>
+
     <p style="font-size:12px;color:#64748b;margin-top:10px">
-      Розподіл годин і семестрів автоматично не переноситься.
-      Перевірте структуру вихідного документа.
+      Імпорт не замінює перевірку вчителем.
+      Знайдені теми додаються до тематичного плану,
+      а текстові фрагменти — до відповідних розділів програми.
     </p>
   `;
 
@@ -1493,8 +1929,31 @@ function renderAnalysisResults() {
   $$(".import-value").forEach(textarea => {
     textarea.addEventListener("input", () => {
       const index = Number(textarea.dataset.index);
+
       if (importCandidates[index]) {
         importCandidates[index].value = textarea.value;
+      }
+    });
+  });
+
+  $$(".import-topic-title").forEach(input => {
+    input.addEventListener("input", () => {
+      const index = Number(input.dataset.index);
+
+      if (importCandidates[index]) {
+        importCandidates[index].title = input.value;
+      }
+    });
+  });
+
+  $$(".import-topic-hours").forEach(input => {
+    input.addEventListener("input", () => {
+      const index = Number(input.dataset.index);
+
+      if (importCandidates[index]) {
+        importCandidates[index].hours = input.value === ""
+          ? ""
+          : Number(input.value);
       }
     });
   });
@@ -1506,7 +1965,17 @@ function renderAnalysisResults() {
       checkbox.checked = true;
     });
   });
+
+  $("#unselectAllImport").addEventListener("click", () => {
+    $$(".import-check").forEach(checkbox => {
+      checkbox.checked = false;
+    });
+  });
 }
+
+/* =========================================================
+   ПЕРЕНЕСЕННЯ ДАНИХ ДО ПРОГРАМИ
+   ========================================================= */
 
 function applyImport() {
   const selected = $$(".import-check:checked")
@@ -1520,6 +1989,8 @@ function applyImport() {
 
   let fieldsCount = 0;
   let topicsCount = 0;
+
+  const firstPeriodId = data.planning.periods[0].id;
 
   selected.forEach(item => {
     if (item.type === "field") {
@@ -1537,13 +2008,22 @@ function applyImport() {
     }
 
     if (item.type === "topic") {
+      const title = String(item.title || "").trim();
+      if (!title) return;
+
+      const alreadyExists = data.topics.some(topic =>
+        topic.title.trim().toLowerCase() === title.toLowerCase()
+      );
+
+      if (alreadyExists) return;
+
       data.topics.push({
         module: "",
-        title: item.title,
+        title,
         hours: item.hours === "" ? "" : Number(item.hours),
         activity: "",
         result: "",
-        periodId: data.planning.periods[0].id,
+        periodId: firstPeriodId,
         date: "",
         weekType: ""
       });
@@ -1613,7 +2093,7 @@ function exportBackup() {
 
   const backup = {
     application: "PROG EDU",
-    version: "0.4",
+    version: "0.5",
     created: new Date().toISOString(),
     data
   };
@@ -1906,4 +2386,4 @@ renderSection("passport");
 updateProgress();
 renderTopics();
 
-console.log("PROG EDU 0.4 запущено успішно.");
+console.log("PROG EDU 0.5 запущено успішно.");
