@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PROG EDU — універсальний конструктор навчальних програм">
+  <title>PROG EDU — Конструктор навчальних програм</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="PROG EDU головна">
+        <span class="brand-mark">P</span>
+        <span><b>PROG EDU</b><small>КОНСТРУКТОР ПРОГРАМ</small></span>
+      </a>
+      <div class="side-label">РОБОЧИЙ ПРОСТІР</div>
+      <button class="nav-item active" data-view="editor"><span>✎</span> Конструктор</button>
+      <button class="nav-item" data-view="import"><span>⇧</span> Імпорт документа</button>
+      <button class="nav-item" data-view="plan"><span>▦</span> Тематичне планування</button>
+      <button class="nav-item" data-view="quality"><span>✓</span> Перевірка програми</button>
+      <div class="sidebar-bottom">
+        <div class="save-indicator"><i></i><span id="saveState">Чернетка не збережена</span></div>
+        <button class="nav-item" id="newProgram"><span>＋</span> Нова програма</button>
+        <div class="sidebar-note">Ваші дані зберігаються локально в цьому браузері.</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">Освітні інструменти <span>/</span> <b id="topTitle">Конструктор</b></div>
+        <div class="top-actions">
+          <button class="btn btn-light" id="saveBtn">Зберегти</button>
+          <button class="btn btn-primary" id="exportBtn">Експортувати ↗</button>
+        </div>
+      </header>
+
+      <section class="view active" id="view-editor">
+        <div class="page-heading">
+          <div><div class="eyebrow">РОБОЧИЙ ПРОСТІР УЧИТЕЛЯ</div><h1>Створення навчальної програми</h1>
+          <p>Заповнюйте розділи послідовно. Конструктор допоможе впорядкувати зміст і перевірити повноту документа.</p></div>
+          <div class="version-pill">BETA · 0.1</div>
+        </div>
+        <div class="progress-card">
+          <div class="progress-top"><div><b>Підготовка програми</b><span id="progressText">Заповнено 0 із 9 основних розділів</span></div><strong id="progressPercent">0%</strong></div>
+          <div class="progress-track"><div id="progressBar"></div></div>
+        </div>
+        <div class="workspace-grid">
+          <div class="section-list">
+            <div class="section-list-title">СТРУКТУРА ПРОГРАМИ</div>
+            <button class="section-link selected" data-section="passport"><span>01</span> Паспорт програми</button>
+            <button class="section-link" data-section="need"><span>02</span> Обґрунтування та цільова група</button>
+            <button class="section-link" data-section="goal"><span>03</span> Мета і завдання</button>
+            <button class="section-link" data-section="results"><span>04</span> Очікувані результати</button>
+            <button class="section-link" data-section="assessment"><span>05</span> Оцінювання</button>
+            <button class="section-link" data-section="content"><span>06</span> Зміст програми</button>
+            <button class="section-link" data-section="methods"><span>07</span> Організація навчання</button>
+            <button class="section-link" data-section="resources"><span>08</span> Ресурси та безпека</button>
+            <button class="section-link" data-section="management"><span>09</span> Реалізація і перегляд</button>
+            <div class="section-hint">Розділи можна заповнювати в будь-якому порядку.</div>
+          </div>
+
+          <div class="editor-panel">
+            <div class="panel-head"><div><span class="step-kicker" id="sectionKicker">РОЗДІЛ 01</span><h2 id="sectionTitle">Паспорт програми</h2><p id="sectionDescription">Основні відомості про навчальний предмет або інтегрований курс.</p></div><span class="required-tag">ОБОВ’ЯЗКОВО</span></div>
+            <div id="sectionFields" class="fields"></div>
+            <div class="panel-footer"><span id="sectionStatus">Зміни зберігаються у чернетці</span><button class="btn btn-primary" id="nextSection">Наступний розділ →</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-import">
+        <div class="page-heading"><div><div class="eyebrow">ПОВТОРНЕ ВИКОРИСТАННЯ МАТЕРІАЛІВ</div><h1>Імпорт документа</h1><p>Завантажте модельну навчальну програму або власний документ. Текст буде витягнуто для подальшого опрацювання.</p></div></div>
+        <div class="import-grid">
+          <div class="drop-card" id="dropZone">
+            <div class="upload-icon">⇧</div><h2>Перетягніть документ сюди</h2><p>або виберіть файл на комп’ютері</p>
+            <label class="btn btn-primary file-button">Вибрати файл<input type="file" id="fileInput" accept=".pdf,.docx,.txt,.md"></label>
+            <div class="file-types"><span>PDF</span><span>DOCX</span><span>TXT</span><span>MD</span></div>
+          </div>
+          <div class="import-info">
+            <h3>Як працює імпорт</h3>
+            <div class="info-step"><b>01</b><div><strong>Завантаження</strong><p>Файл обробляється у вашому браузері, не надсилається на сервер.</p></div></div>
+            <div class="info-step"><b>02</b><div><strong>Витягування тексту</strong><p>PDF.js читає текстові PDF, Mammoth — документи DOCX. Скановані PDF потребують OCR.</p></div></div>
+            <div class="info-step"><b>03</b><div><strong>Перевірка вчителем</strong><p>Перегляньте текст і скопіюйте потрібні фрагменти до розділів програми.</p></div></div>
+            <div class="privacy-note">🔒 Документ залишається на вашому пристрої. Не закривайте сторінку до завершення роботи.</div>
+          </div>
+        </div>
+        <div class="extracted-card" id="extractedCard" hidden>
+          <div class="extracted-head"><div><span class="eyebrow">РЕЗУЛЬТАТ ІМПОРТУ</span><h2 id="importFileName">Документ</h2><p id="importMeta"></p></div><button class="btn btn-light" id="copyExtracted">Копіювати весь текст</button></div>
+          <textarea id="extractedText" class="extracted-text" placeholder="Тут з’явиться текст документа"></textarea>
+          <div class="notice">Це попереднє вилучення тексту, а не автоматичне нормативне узгодження. Перевірте таблиці, заголовки, години та результати навчання вручну.</div>
+        </div>
+      </section>
+
+      <section class="view" id="view-plan">
+        <div class="page-heading"><div><div class="eyebrow">ЧАСТИНА Б · РОБОЧІ МАТЕРІАЛИ</div><h1>Тематичне планування</h1><p>Додавайте теми, навчальні години, види діяльності та очікувані результати.</p></div><button class="btn btn-primary" id="addTopic">＋ Додати тему</button></div>
+        <div class="summary-strip"><div><span>Загальна кількість годин</span><b id="totalHours">0</b></div><div><span>Кількість тем</span><b id="topicCount">0</b></div><div><span>Заплановано годин</span><b id="plannedHours">0</b></div></div>
+        <div class="table-card"><div class="table-scroll"><table><thead><tr><th>№</th><th>Модуль / тема</th><th>Години</th><th>Зміст / діяльність</th><th>Результат</th><th></th></tr></thead><tbody id="topicsBody"></tbody></table></div><div class="empty-state" id="emptyTopics">Поки немає тем. Натисніть «Додати тему», щоб почати планування.</div></div>
+      </section>
+
+      <section class="view" id="view-quality">
+        <div class="page-heading"><div><div class="eyebrow">САМООЦІНЮВАННЯ</div><h1>Перевірка програми</h1><p>Попередній контроль повноти заповнення перед експортом документа.</p></div></div>
+        <div class="quality-card"><div class="quality-score"><span>Заповнення основних розділів</span><b id="qualityPercent">0%</b></div><div class="progress-track"><div id="qualityBar"></div></div><div id="qualityList" class="quality-list"></div></div>
+        <div class="notice">Автоматична перевірка оцінює лише наявність тексту та арифметику годин. Вона не підтверджує відповідність чинному законодавству або Державному стандарту.</div>
+      </section>
+
+      <footer class="footer"><span>PROG EDU · Конструктор навчальних програм</span><span>Версія 0.1 · Дані зберігаються у вашому браузері</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="assets/app.js"></script>
+</body>
+</html>
