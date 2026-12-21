@@ -1,11 +1,10 @@
 
 "use strict";
-
 /* =========================================================
-   PROG EDU 0.6
+   PROG EDU 0.7
    Універсальний конструктор навчальних програм
 
-   Нова структура:
+   Структура:
    I. Вступна частина
    II. Основна частина
    III. Прикінцева частина
@@ -19,6 +18,13 @@
    - резервне копіювання JSON;
    - відновлення програми;
    - експорт DOCX.
+
+   Оновлено:
+   - точніше визначення тематичних модулів;
+   - фільтрація компетентностей і наскрізних умінь;
+   - розпізнавання годин біля назв тем;
+   - обережніше визначення блоків документа;
+   - групове підтвердження заміни заповнених полів.
    ========================================================= */
 
 /* =========================================================
@@ -327,18 +333,13 @@ function normalizeData(saved) {
     title: topic.title || "",
     hours: topic.hours === "" || topic.hours === null ||
       topic.hours === undefined ? "" : Number(topic.hours),
-
-    // Старі дані activity зберігаються.
-    // Нові поля додаються без видалення наявної інформації.
     content: topic.content || "",
     activity: topic.activity || "",
     result: topic.result || "",
     equipment: topic.equipment || "",
-
     periodId: result.planning.periods.some(
       period => period.id === topic.periodId
     ) ? topic.periodId : firstPeriodId,
-
     date: topic.date || "",
     weekType: topic.weekType || ""
   }));
@@ -717,7 +718,7 @@ function renderPlanningPanel() {
       </div>
 
       <span style="font-size:12px;color:#64748b">
-        PROG EDU 0.6
+        PROG EDU 0.7
       </span>
     </div>
 
@@ -1171,7 +1172,7 @@ function updatePlanningSummary() {
 }
 
 /* =========================================================
-   7. ТЕМАТИЧНЕ ПЛАНУВАННЯ 0.6
+   7. ТЕМАТИЧНЕ ПЛАНУВАННЯ
    ========================================================= */
 
 function prepareTopicsTable() {
@@ -1619,7 +1620,7 @@ async function handleFile(file) {
 }
 
 /* =========================================================
-   10. АНАЛІЗ ДОКУМЕНТА
+   10. АНАЛІЗ ДОКУМЕНТА PROG EDU 0.7
    ========================================================= */
 
 function createImportTools() {
@@ -1638,7 +1639,7 @@ function createImportTools() {
 
   panel.innerHTML = `
     <h3 style="margin:0 0 8px">
-      Помічник імпорту PROG EDU 0.6
+      Помічник імпорту PROG EDU 0.7
     </h3>
 
     <p style="margin:0 0 15px;color:#64748b">
@@ -1776,9 +1777,90 @@ const fieldKeywords = [
   }
 ];
 
+/* Визначення рядків, які не можна приймати за назви тем */
+
+function isLikelyCompetencyOrSkill(value) {
+  const text = String(value || "").toLowerCase();
+
+  const excluded = [
+    "компетентн",
+    "здатність",
+    "вільне володіння",
+    "володіння державною мовою",
+    "державною мовою",
+    "рідною мовою",
+    "іноземними мовами",
+    "математична компетентність",
+    "природничих наук",
+    "техніки і технологій",
+    "інноваційність",
+    "екологічна компетентність",
+    "інформаційно-комунікаційна",
+    "навчання впродовж життя",
+    "громадянські та соціальні",
+    "культурна компетентність",
+    "підприємливість",
+    "фінансова грамотність",
+    "наскрізні вміння",
+    "читати з розумінням",
+    "висловлювати власну думку",
+    "критично і системно мислити",
+    "логічно обґрунтовувати",
+    "діяти творчо",
+    "виявляти ініціативу",
+    "керувати емоціями",
+    "оцінювати ризики",
+    "приймати рішення",
+    "розв’язувати проблеми",
+    "розв'язувати проблеми",
+    "співпрацювати"
+  ];
+
+  return excluded.some(fragment => text.includes(fragment));
+}
+
+function cleanImportedLine(value) {
+  return String(value || "")
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function cleanTopicTitle(value) {
+  return cleanImportedLine(value)
+    .replace(/^[\s\d.)\-–—:]+/, "")
+    .replace(/[;,:]+$/, "")
+    .trim();
+}
+
+function isPageOrTableNoise(value) {
+  return /^(?:сторінка|таблиця|додаток|зміст документа|очікувані результати навчання|пропонований зміст|види навчальної діяльності|засоби навчання)/i
+    .test(String(value || "").trim());
+}
+
+function extractTopicHours(value) {
+  const text = String(value || "");
+
+  const match = text.match(
+    /(?:^|\s|[-–—:])(\d{1,3}(?:[,.]\d+)?)\s*(?:навчальних\s*)?(?:години|годин|год\.?|г)\s*$/i
+  );
+
+  return match ? Number(match[1].replace(",", ".")) : "";
+}
+
+function removeTopicHours(value) {
+  return String(value || "")
+    .replace(
+      /(?:\s|[-–—:])\d{1,3}(?:[,.]\d+)?\s*(?:навчальних\s*)?(?:години|годин|год\.?|г)\s*$/i,
+      ""
+    )
+    .trim();
+}
+
 function extractBlock(text, patterns) {
   const lines = text.split(/\r?\n/)
-    .map(line => line.trim())
+    .map(cleanImportedLine)
     .filter(Boolean);
 
   for (let i = 0; i < lines.length; i++) {
@@ -1796,19 +1878,23 @@ function extractBlock(text, patterns) {
     }
 
     for (let j = i + 1; j < Math.min(i + 9, lines.length); j++) {
-      if (lines[j].length < 3) continue;
+      const line = lines[j];
 
-      if (/^(розділ|тема|модуль|додаток|таблиця)\s*\d*/i.test(lines[j])) {
+      if (line.length < 3) continue;
+
+      if (/^(?:розділ|тема|модуль|додаток|таблиця)\s*\d*/i.test(line)) {
         break;
       }
 
       if (fieldKeywords.some(item =>
-        item.patterns.some(pattern => pattern.test(lines[j]))
+        item.patterns.some(pattern => pattern.test(line))
       )) {
         break;
       }
 
-      collected.push(lines[j]);
+      if (/^---\s*сторінка/i.test(line)) break;
+
+      collected.push(line);
     }
 
     const value = collected.join("\n").trim();
@@ -1825,7 +1911,7 @@ function findMatchingLine(text, patterns) {
   const lines = text.split(/\r?\n/);
 
   for (const line of lines) {
-    const trimmed = line.trim();
+    const trimmed = cleanImportedLine(line);
 
     if (patterns.some(pattern => pattern.test(trimmed))) {
       return trimmed;
@@ -1870,53 +1956,44 @@ function extractGrades(text) {
   return "";
 }
 
+/*
+  Розпізнавання тематичних модулів.
+
+  Пріоритет:
+  1. Явні заголовки «Розділ», «Тема», «Модуль».
+  2. Нумеровані рядки, які не схожі на компетентності.
+  3. Заголовки без номера з годинами.
+
+  Звичайні нумеровані списки не приймаються автоматично,
+  якщо рядок схожий на перелік компетентностей або вмінь.
+*/
+
 function extractTopicsFromText(text) {
   const lines = text.split(/\r?\n/)
-    .map(line => line.replace(/\s+/g, " ").trim())
-    .filter(line => line.length > 3 && line.length < 500);
+    .map(cleanImportedLine)
+    .filter(line => line.length > 4 && line.length < 300);
 
   const topics = [];
   const seen = new Set();
 
-  const patterns = [
-    /^(?:(?:розділ|тема|модуль)\s*)?(\d{1,2})[.)]\s+(.+?)(?:\s+[-–—:]?\s*(\d{1,3})\s*(?:год|години|годин|год\.)?)?$/i,
-    /^(?:розділ|тема|модуль)\s+(\d{1,2})\s*[:.)-]\s*(.+)$/i,
-    /^(.{5,150}?)\s*[-–—]\s*(\d{1,3})\s*(?:год|години|годин|год\.)$/i
-  ];
+  function addTopic(title, hours = "") {
+    title = cleanTopicTitle(title);
 
-  lines.forEach(line => {
-    let title = "";
-    let hours = "";
+    if (!title || title.length < 5 || title.length > 180) return;
+    if (isLikelyCompetencyOrSkill(title)) return;
+    if (isPageOrTableNoise(title)) return;
 
-    for (let i = 0; i < patterns.length; i++) {
-      const match = line.match(patterns[i]);
-
-      if (!match) continue;
-
-      if (i === 2) {
-        title = match[1].trim();
-        hours = Number(match[2]) || "";
-      } else {
-        title = match[2].trim();
-        hours = Number(match[3]) || "";
-      }
-
-      break;
-    }
-
-    if (!title || title.length < 5) return;
-
-    if (/^(сторінка|таблиця|очікувані результати|пропонований зміст)/i.test(title)) {
+    if (/^(?:здатність|уміння|уміти|навички|ставлення)\b/i.test(title)) {
       return;
     }
 
-    const normalized = title.toLowerCase()
+    const key = title.toLowerCase()
       .replace(/[.,;:]+$/g, "")
       .trim();
 
-    if (seen.has(normalized)) return;
+    if (seen.has(key)) return;
 
-    seen.add(normalized);
+    seen.add(key);
 
     topics.push({
       type: "topic",
@@ -1924,41 +2001,121 @@ function extractTopicsFromText(text) {
       title,
       hours
     });
+  }
+
+  const explicitPattern =
+    /^(?:розділ|тема|модуль)\s*(?:№\s*)?(\d{1,3}|[IVXLC]+)?\s*[.:)\-–—]?\s*(.{5,220})$/i;
+
+  const numberedPattern =
+    /^(\d{1,2})[.)]\s+(.{5,220})$/;
+
+  const titleWithHoursPattern =
+    /^(.{5,160}?)\s*[-–—:]\s*(\d{1,3}(?:[,.]\d+)?)\s*(?:навчальних\s*)?(?:години|годин|год\.?)$/i;
+
+  // Спочатку обробляємо явні заголовки.
+  lines.forEach(line => {
+    if (isLikelyCompetencyOrSkill(line)) return;
+
+    const match = line.match(explicitPattern);
+
+    if (!match) return;
+
+    let title = match[2];
+    let hours = extractTopicHours(title);
+
+    if (hours !== "") {
+      title = removeTopicHours(title);
+    }
+
+    addTopic(title, hours);
   });
 
-  return topics.slice(0, 150);
+  // Потім обробляємо інші чіткі нумеровані заголовки.
+  lines.forEach(line => {
+    if (isLikelyCompetencyOrSkill(line)) return;
+
+    const match = line.match(numberedPattern);
+
+    if (!match) return;
+
+    let title = match[2];
+    let hours = extractTopicHours(title);
+
+    if (hours !== "") {
+      title = removeTopicHours(title);
+    }
+
+    // Нумерований пункт не приймаємо, якщо це схоже
+    // на короткий пункт звичайного списку.
+    if (/^(?:здатність|уміння|учень|учениця|учні|учні мають)\b/i.test(title)) {
+      return;
+    }
+
+    addTopic(title, hours);
+  });
+
+  // Окремо розпізнаємо назви, за якими одразу вказано години.
+  lines.forEach(line => {
+    if (isLikelyCompetencyOrSkill(line)) return;
+
+    const match = line.match(titleWithHoursPattern);
+
+    if (!match) return;
+
+    addTopic(match[1], Number(match[2].replace(",", ".")));
+  });
+
+  return topics.slice(0, 100);
 }
+
+/*
+  Додаткове розпізнавання структурованих модулів.
+  Не використовується як привід приймати будь-який рядок
+  зі словом «тема» всередині за назву розділу.
+*/
 
 function extractStructuredModules(text) {
   const lines = text.split(/\r?\n/)
-    .map(line => line.replace(/\s+/g, " ").trim())
+    .map(cleanImportedLine)
     .filter(Boolean);
 
   const modules = [];
   const seen = new Set();
 
   lines.forEach((line, index) => {
+    if (isLikelyCompetencyOrSkill(line)) return;
+
     const match = line.match(
-      /(?:розділ|тема|модуль)\s*(\d{1,2})\s*[.:)]?\s*(.{5,180})/i
+      /^(розділ|тема|модуль)\s*(?:№\s*)?(\d{1,3}|[IVXLC]+)?\s*[.:)\-–—]?\s*(.{5,180})$/i
     );
 
     if (!match) return;
 
-    const number = match[1];
-    let title = match[2].trim();
+    let title = cleanTopicTitle(match[3]);
 
-    title = title.replace(
-      /\s+\d{1,3}\s*(?:год|години|годин|год\.)\s*$/i,
-      ""
-    ).trim();
+    if (isLikelyCompetencyOrSkill(title)) return;
 
-    if (title.length < 5) return;
+    let hours = extractTopicHours(title);
 
-    const nearby = lines.slice(index, index + 3).join(" ");
+    if (hours !== "") {
+      title = removeTopicHours(title);
+    }
 
-    const hoursMatch = nearby.match(
-      /(\d{1,3})\s*(?:год|години|годин|год\.)/i
-    );
+    if (title.length < 5 || title.length > 180) return;
+
+    // Години беремо з наступного рядка лише тоді,
+    // коли цей рядок містить тільки кількість годин.
+    if (hours === "" && lines[index + 1]) {
+      const nextLine = lines[index + 1];
+
+      const standaloneHours = nextLine.match(
+        /^(\d{1,3}(?:[,.]\d+)?)\s*(?:навчальних\s*)?(?:години|годин|год\.?)$/i
+      );
+
+      if (standaloneHours) {
+        hours = Number(standaloneHours[1].replace(",", "."));
+      }
+    }
 
     const key = title.toLowerCase();
 
@@ -1968,9 +2125,9 @@ function extractStructuredModules(text) {
 
     modules.push({
       type: "topic",
-      label: `Розділ ${number}`,
+      label: `Розділ ${modules.length + 1}`,
       title,
-      hours: hoursMatch ? Number(hoursMatch[1]) : ""
+      hours
     });
   });
 
@@ -1979,7 +2136,7 @@ function extractStructuredModules(text) {
 
 function extractColumnBlocks(text) {
   const lines = text.split(/\r?\n/)
-    .map(line => line.trim())
+    .map(cleanImportedLine)
     .filter(Boolean);
 
   const result = {
@@ -2013,6 +2170,11 @@ function extractColumnBlocks(text) {
     }
 
     if (/^(--- сторінка|сторінка \d+)/i.test(line)) {
+      currentColumn = "";
+      return;
+    }
+
+    if (/^(розділ|тема|модуль)\s*\d*/i.test(line)) {
       currentColumn = "";
       return;
     }
@@ -2092,11 +2254,29 @@ function analyzeDocument() {
     }
   }
 
-  let topicCandidates = extractTopicsFromText(text);
+  let topicCandidates = extractStructuredModules(text);
 
   if (topicCandidates.length < 2) {
-    topicCandidates = extractStructuredModules(text);
+    const additionalTopics = extractTopicsFromText(text);
+
+    const existingTitles = new Set(
+      topicCandidates.map(item => item.title.toLowerCase())
+    );
+
+    additionalTopics.forEach(item => {
+      if (!existingTitles.has(item.title.toLowerCase())) {
+        topicCandidates.push(item);
+        existingTitles.add(item.title.toLowerCase());
+      }
+    });
   }
+
+  // Остаточна перевірка перед додаванням до результатів.
+  topicCandidates = topicCandidates.filter(item =>
+    item.title &&
+    !isLikelyCompetencyOrSkill(item.title) &&
+    !isPageOrTableNoise(item.title)
+  );
 
   if (topicCandidates.length) {
     importCandidates.push(...topicCandidates);
@@ -2379,8 +2559,32 @@ function applyImport() {
 
   let fieldsCount = 0;
   let topicsCount = 0;
+  let skippedFields = 0;
 
   const firstPeriodId = data.planning.periods[0].id;
+
+  // Спочатку визначаємо всі поля, які вже мають дані.
+  const fieldsToReplace = selected.filter(item =>
+    item.type === "field" &&
+    String(data.meta[item.key] || "").trim()
+  );
+
+  // Одне підтвердження замість окремого запиту для кожного поля.
+  let replaceExisting = false;
+
+  if (fieldsToReplace.length) {
+    const names = fieldsToReplace
+      .map(item => `• ${item.label}`)
+      .join("\n");
+
+    replaceExisting = confirm(
+      "У програмі вже заповнені такі поля:\n\n" +
+      names +
+      "\n\nЗамінити їх імпортованими даними?\n\n" +
+      "Якщо натиснути «Скасувати», ці поля залишаться без змін, " +
+      "але інші вибрані дані будуть перенесені."
+    );
+  }
 
   selected.forEach(item => {
     if (item.type === "field") {
@@ -2389,9 +2593,8 @@ function applyImport() {
 
       const existing = String(data.meta[item.key] || "").trim();
 
-      if (existing && !confirm(
-        `Поле «${item.label}» уже заповнене.\n\nЗамінити його імпортованим текстом?`
-      )) {
+      if (existing && !replaceExisting) {
+        skippedFields++;
         return;
       }
 
@@ -2401,7 +2604,8 @@ function applyImport() {
 
     if (item.type === "topic") {
       const title = String(item.title || "").trim();
-      if (!title) return;
+
+      if (!title || isLikelyCompetencyOrSkill(title)) return;
 
       const alreadyExists = data.topics.some(topic =>
         topic.title.trim().toLowerCase() === title.toLowerCase()
@@ -2432,9 +2636,14 @@ function applyImport() {
   renderTopics();
   updateProgress();
 
-  toast(
-    `Перенесено: ${fieldsCount} фрагментів, тем: ${topicsCount}.`
-  );
+  let message =
+    `Перенесено: ${fieldsCount} фрагментів, тем: ${topicsCount}.`;
+
+  if (skippedFields) {
+    message += ` Без заміни залишено полів: ${skippedFields}.`;
+  }
+
+  toast(message);
 
   if (confirm("Перейти до тематичного планування?")) {
     switchView("plan");
@@ -2492,7 +2701,7 @@ function exportBackup() {
 
   const backup = {
     application: "PROG EDU",
-    version: "0.6",
+    version: "0.7",
     created: new Date().toISOString(),
     data
   };
@@ -2856,4 +3065,4 @@ renderSection("passport");
 updateProgress();
 renderTopics();
 
-console.log("PROG EDU 0.6 запущено успішно.");
+console.log("PROG EDU 0.7 запущено.");
