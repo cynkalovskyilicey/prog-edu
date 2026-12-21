@@ -2,8 +2,8 @@
 "use strict";
 
 /* =========================================================
-   PROG EDU 0.2
-   Конструктор навчальних програм
+   PROG EDU 0.3
+   Універсальний конструктор навчальних програм
    ========================================================= */
 
 const sections = [
@@ -17,7 +17,7 @@ const sections = [
       ["form", "Форма компонента", "select", ["Навчальний предмет", "Інтегрований курс", "Міжгалузевий курс", "Практикум", "Інше"], 0],
       ["grades", "Класи", "text", "Наприклад: 10–12 класи", 0],
       ["hours", "Загальний обсяг, годин", "number", "Наприклад: 35", 0],
-      ["weekly", "Годин на тиждень", "text", "Наприклад: 1 година на тиждень", 0],
+      ["weekly", "Годин на тиждень", "text", "Наприклад: 1 або 2 години", 0],
       ["duration", "Тривалість", "select", ["Семестр", "Навчальний рік", "Два роки", "Три роки", "Інше"], 0],
       ["field", "Освітня галузь / галузі", "text", "Укажіть освітню галузь", 0],
       ["authors", "Автори програми", "text", "ПІБ, посада, заклад освіти", 0],
@@ -114,7 +114,24 @@ const sections = [
 ];
 
 const STORAGE_KEY = "progedu-draft-v1";
-const blank = { meta: {}, topics: [] };
+
+const blank = {
+  meta: {},
+  topics: [],
+  planning: {
+    mode: "annual",
+    periods: [
+      {
+        id: "period-1",
+        name: "Навчальний рік",
+        weeks: "",
+        weeklyHours: "",
+        pattern: "weekly",
+        startWeek: "A"
+      }
+    ]
+  }
+};
 
 let data = loadData();
 let current = "passport";
@@ -123,37 +140,76 @@ let importCandidates = [];
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 
+function uid() {
+  return "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function normalizeData(saved) {
+  const result = {
+    meta: saved.meta || {},
+    topics: Array.isArray(saved.topics) ? saved.topics : [],
+    planning: saved.planning || {}
+  };
+
+  if (!["annual", "semester", "calendar"].includes(result.planning.mode)) {
+    result.planning.mode = "annual";
+  }
+
+  if (!Array.isArray(result.planning.periods) || !result.planning.periods.length) {
+    result.planning.periods = JSON.parse(JSON.stringify(blank.planning.periods));
+  }
+
+  result.planning.periods = result.planning.periods.map((period, index) => ({
+    id: period.id || uid(),
+    name: period.name || `Період ${index + 1}`,
+    weeks: period.weeks ?? "",
+    weeklyHours: period.weeklyHours ?? "",
+    pattern: period.pattern || "weekly",
+    startWeek: period.startWeek || "A"
+  }));
+
+  result.topics = result.topics.map(topic => ({
+    module: topic.module || "",
+    title: topic.title || "",
+    hours: Number(topic.hours) || 0,
+    activity: topic.activity || "",
+    result: topic.result || "",
+    periodId: topic.periodId || result.planning.periods[0].id,
+    date: topic.date || "",
+    weekType: topic.weekType || ""
+  }));
+
+  return result;
+}
+
 function loadData() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && typeof saved === "object") {
-      return {
-        meta: saved.meta || {},
-        topics: Array.isArray(saved.topics) ? saved.topics : []
-      };
-    }
-  } catch (e) {
-    console.warn("Не вдалося прочитати чернетку:", e);
+    if (saved && typeof saved === "object") return normalizeData(saved);
+  } catch (error) {
+    console.warn("Не вдалося прочитати чернетку:", error);
   }
-  return JSON.parse(JSON.stringify(blank));
+  return normalizeData(blank);
 }
 
 function save(show = true) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    const state = $("#saveState");
-    if (state) {
-      state.textContent = "Збережено локально";
-      if (state.previousElementSibling) {
-        state.previousElementSibling.style.background = "#26b47a";
+
+    if ($("#saveState")) {
+      $("#saveState").textContent = "Збережено локально";
+      if ($("#saveState").previousElementSibling) {
+        $("#saveState").previousElementSibling.style.background = "#26b47a";
       }
     }
-    if ($("#sectionStatus")) {
-      $("#sectionStatus").textContent = "Зміни збережено";
-    }
+
+    if ($("#sectionStatus")) $("#sectionStatus").textContent = "Зміни збережено";
+
     updateProgress();
+    updateTopicTotals();
+
     if (show) toast("Чернетку збережено на цьому пристрої");
-  } catch (e) {
+  } catch (error) {
     toast("Не вдалося зберегти дані. Можливо, недостатньо місця.");
   }
 }
@@ -176,6 +232,11 @@ function esc(value) {
   })[char]);
 }
 
+function markUnsaved() {
+  if ($("#saveState")) $("#saveState").textContent = "Є незбережені зміни";
+  if ($("#sectionStatus")) $("#sectionStatus").textContent = "Є незбережені зміни";
+}
+
 /* =========================================================
    РОЗДІЛИ ПРОГРАМИ
    ========================================================= */
@@ -185,12 +246,14 @@ function renderSection(id) {
   const section = sections.find(item => item.id === id);
   if (!section) return;
 
-  $("#sectionKicker").textContent =
-    "РОЗДІЛ " + String(sections.indexOf(section) + 1).padStart(2, "0");
+  if ($("#sectionKicker")) {
+    $("#sectionKicker").textContent =
+      "РОЗДІЛ " + String(sections.indexOf(section) + 1).padStart(2, "0");
+  }
 
-  $("#sectionTitle").textContent = section.title;
-  $("#sectionDescription").textContent = section.desc;
-  $("#sectionFields").innerHTML = section.fields.map(fieldHtml).join("");
+  if ($("#sectionTitle")) $("#sectionTitle").textContent = section.title;
+  if ($("#sectionDescription")) $("#sectionDescription").textContent = section.desc;
+  if ($("#sectionFields")) $("#sectionFields").innerHTML = section.fields.map(fieldHtml).join("");
 
   $$(".section-link").forEach(button => {
     button.classList.toggle("selected", button.dataset.section === id);
@@ -212,10 +275,12 @@ function renderSection(id) {
     });
   });
 
-  $("#nextSection").textContent =
-    sections.indexOf(section) === sections.length - 1
-      ? "Перейти до перевірки →"
-      : "Наступний розділ →";
+  if ($("#nextSection")) {
+    $("#nextSection").textContent =
+      sections.indexOf(section) === sections.length - 1
+        ? "Перейти до перевірки →"
+        : "Наступний розділ →";
+  }
 }
 
 function fieldHtml(field) {
@@ -242,23 +307,15 @@ function fieldHtml(field) {
   </div>`;
 }
 
-function markUnsaved() {
-  if ($("#saveState")) $("#saveState").textContent = "Є незбережені зміни";
-  if ($("#sectionStatus")) $("#sectionStatus").textContent = "Є незбережені зміни";
-}
-
 function updateProgress() {
   const count = sections.filter(section =>
-    section.fields.some(field =>
-      field[4] && String(data.meta[field[0]] || "").trim()
-    )
+    section.fields.some(field => field[4] && String(data.meta[field[0]] || "").trim())
   ).length;
 
   const percent = Math.round(count / sections.length * 100);
 
   if ($("#progressText")) {
-    $("#progressText").textContent =
-      `Заповнено ${count} із ${sections.length} основних розділів`;
+    $("#progressText").textContent = `Заповнено ${count} із ${sections.length} основних розділів`;
   }
   if ($("#progressPercent")) $("#progressPercent").textContent = percent + "%";
   if ($("#progressBar")) $("#progressBar").style.width = percent + "%";
@@ -288,10 +345,288 @@ function switchView(view) {
 
   if ($("#topTitle")) $("#topTitle").textContent = titles[view] || "PROG EDU";
 
-  if (view === "plan") renderTopics();
+  if (view === "plan") {
+    renderPlanningPanel();
+    renderTopics();
+  }
   if (view === "quality") renderQuality();
 
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* =========================================================
+   НОВА СИСТЕМА ПЛАНУВАННЯ 0.3
+   ========================================================= */
+
+function getPeriod(id) {
+  return data.planning.periods.find(period => period.id === id) ||
+    data.planning.periods[0];
+}
+
+function getPeriodExpectedHours(period) {
+  const weeks = Number(period.weeks);
+  const weeklyHours = Number(period.weeklyHours);
+
+  if (!Number.isFinite(weeks) || weeks <= 0 ||
+      !Number.isFinite(weeklyHours) || weeklyHours <= 0) {
+    return null;
+  }
+
+  let teachingWeeks = weeks;
+
+  if (period.pattern === "AB") {
+    teachingWeeks = period.startWeek === "B"
+      ? Math.floor(weeks / 2)
+      : Math.ceil(weeks / 2);
+  }
+
+  return teachingWeeks * weeklyHours;
+}
+
+function getPeriodPlannedHours(periodId) {
+  return data.topics
+    .filter(topic => topic.periodId === periodId)
+    .reduce((sum, topic) => sum + (Number(topic.hours) || 0), 0);
+}
+
+function modeLabel(mode) {
+  return {
+    annual: "Річне планування",
+    semester: "Семестрове планування",
+    calendar: "Календарне планування"
+  }[mode] || "Планування";
+}
+
+function renderPlanningPanel() {
+  const table = $("#topicsBody")?.closest("table");
+  if (!table) return;
+
+  let panel = $("#planningPanel");
+
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "planningPanel";
+    panel.style.cssText = `
+      margin:0 0 22px;padding:20px;border:1px solid #dce4ef;
+      border-radius:14px;background:#f7f9fc;color:#20304a;
+    `;
+    table.parentNode.insertBefore(panel, table);
+  }
+
+  const periods = data.planning.periods;
+
+  panel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+      <div>
+        <h3 style="margin:0 0 5px">Параметри навчального планування</h3>
+        <p style="margin:0;color:#64748b;font-size:13px">
+          Налаштуйте режим, навчальні періоди, тижні та періодичність занять.
+        </p>
+      </div>
+      <span style="font-size:12px;color:#64748b">PROG EDU 0.3</span>
+    </div>
+
+    <div style="margin-top:16px">
+      <label for="planningMode" style="display:block;font-weight:700;margin-bottom:6px">
+        Тип планування
+      </label>
+      <select id="planningMode" style="width:100%;max-width:420px">
+        <option value="annual" ${data.planning.mode === "annual" ? "selected" : ""}>Річне</option>
+        <option value="semester" ${data.planning.mode === "semester" ? "selected" : ""}>Семестрове</option>
+        <option value="calendar" ${data.planning.mode === "calendar" ? "selected" : ""}>Календарне</option>
+      </select>
+    </div>
+
+    <div id="periodsList" style="display:grid;gap:12px;margin-top:16px">
+      ${periods.map((period, index) => `
+        <div data-period-card="${esc(period.id)}"
+          style="background:#fff;border:1px solid #dce4ef;border-radius:11px;padding:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong>Навчальний період ${index + 1}</strong>
+            <button type="button" class="btn btn-light" data-remove-period="${esc(period.id)}"
+              ${periods.length === 1 ? "disabled" : ""}>Видалити період</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px">
+            <div>
+              <label style="display:block;font-size:12px;margin-bottom:5px">Назва періоду</label>
+              <input data-period-field="name" data-period-id="${esc(period.id)}"
+                value="${esc(period.name)}" placeholder="Наприклад: І семестр">
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;margin-bottom:5px">Навчальних тижнів</label>
+              <input type="number" min="0" step="1"
+                data-period-field="weeks" data-period-id="${esc(period.id)}"
+                value="${esc(period.weeks)}" placeholder="Наприклад: 15">
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;margin-bottom:5px">Годин на навчальний тиждень</label>
+              <input type="number" min="0" step="0.5"
+                data-period-field="weeklyHours" data-period-id="${esc(period.id)}"
+                value="${esc(period.weeklyHours)}" placeholder="Наприклад: 2">
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;margin-bottom:5px">Періодичність</label>
+              <select data-period-field="pattern" data-period-id="${esc(period.id)}">
+                <option value="weekly" ${period.pattern === "weekly" ? "selected" : ""}>Щотижня</option>
+                <option value="AB" ${period.pattern === "AB" ? "selected" : ""}>Тиждень А / Б</option>
+                <option value="custom" ${period.pattern === "custom" ? "selected" : ""}>Індивідуальні дати</option>
+              </select>
+            </div>
+            ${period.pattern === "AB" ? `
+              <div>
+                <label style="display:block;font-size:12px;margin-bottom:5px">Перший тиждень</label>
+                <select data-period-field="startWeek" data-period-id="${esc(period.id)}">
+                  <option value="A" ${period.startWeek === "A" ? "selected" : ""}>Тиждень А</option>
+                  <option value="B" ${period.startWeek === "B" ? "selected" : ""}>Тиждень Б</option>
+                </select>
+              </div>` : ""}
+          </div>
+
+          <div style="margin-top:12px;padding:10px;background:#f1f5f9;border-radius:8px;font-size:13px">
+            <strong>Орієнтовний обсяг:</strong>
+            ${getPeriodExpectedHours(period) === null
+              ? "Заповніть кількість тижнів і годин."
+              : `${getPeriodExpectedHours(period)} год.`}
+            ${period.pattern === "AB"
+              ? `<span style="color:#64748b"> · Враховано чергування А/Б від початкового тижня.</span>`
+              : ""}
+          </div>
+        </div>
+      `).join("")}
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+      <button type="button" class="btn btn-primary" id="addPeriod">+ Додати період</button>
+    </div>
+
+    <div id="planningSummary" style="margin-top:16px"></div>
+
+    <p style="font-size:12px;color:#64748b;margin:12px 0 0">
+      Розрахунок є орієнтовним. Фактичні години визначаються тематичним планом і календарем.
+      Для індивідуального графіка використовуйте дати занять у таблиці нижче.
+    </p>
+  `;
+
+  $("#planningMode").addEventListener("change", event => {
+    data.planning.mode = event.target.value;
+    markUnsaved();
+    save(false);
+    renderPlanningPanel();
+    renderTopics();
+  });
+
+  panel.querySelectorAll("[data-period-field]").forEach(input => {
+    const update = () => {
+      const period = getPeriod(input.dataset.periodId);
+      if (!period) return;
+
+      const key = input.dataset.periodField;
+      period[key] = key === "weeks" || key === "weeklyHours"
+        ? input.value
+        : input.value;
+
+      markUnsaved();
+      save(false);
+
+      if (key === "pattern") {
+        renderPlanningPanel();
+        renderTopics();
+      } else {
+        updatePlanningSummary();
+      }
+    };
+
+    input.addEventListener("input", update);
+    input.addEventListener("change", update);
+  });
+
+  panel.querySelectorAll("[data-remove-period]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (data.planning.periods.length <= 1) return;
+
+      const id = button.dataset.removePeriod;
+      if (!confirm("Видалити цей період? Теми цього періоду буде перенесено до першого періоду.")) return;
+
+      const firstId = data.planning.periods.find(period => period.id !== id).id;
+
+      data.topics.forEach(topic => {
+        if (topic.periodId === id) topic.periodId = firstId;
+      });
+
+      data.planning.periods = data.planning.periods.filter(period => period.id !== id);
+      save(false);
+      renderPlanningPanel();
+      renderTopics();
+    });
+  });
+
+  $("#addPeriod").addEventListener("click", () => {
+    const number = data.planning.periods.length + 1;
+    data.planning.periods.push({
+      id: uid(),
+      name: data.planning.mode === "semester"
+        ? `${number}-й семестр`
+        : `Період ${number}`,
+      weeks: "",
+      weeklyHours: "",
+      pattern: "weekly",
+      startWeek: "A"
+    });
+
+    save(false);
+    renderPlanningPanel();
+    renderTopics();
+  });
+
+  updatePlanningSummary();
+}
+
+function updatePlanningSummary() {
+  const target = $("#planningSummary");
+  if (!target) return;
+
+  const expected = data.planning.periods.reduce((sum, period) => {
+    return sum + (getPeriodExpectedHours(period) ?? 0);
+  }, 0);
+
+  const planned = data.topics.reduce((sum, topic) => {
+    return sum + (Number(topic.hours) || 0);
+  }, 0);
+
+  const configured = data.planning.periods.every(period =>
+    Number(period.weeks) > 0 && Number(period.weeklyHours) > 0
+  );
+
+  const difference = configured ? planned - expected : null;
+
+  target.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+      <div style="padding:13px;background:#fff;border:1px solid #dce4ef;border-radius:9px">
+        <div style="font-size:12px;color:#64748b">Розрахункові години</div>
+        <strong style="font-size:22px">${configured ? expected : "—"}</strong>
+      </div>
+      <div style="padding:13px;background:#fff;border:1px solid #dce4ef;border-radius:9px">
+        <div style="font-size:12px;color:#64748b">Години в темах</div>
+        <strong style="font-size:22px">${planned}</strong>
+      </div>
+      <div style="padding:13px;background:#fff;border:1px solid #dce4ef;border-radius:9px">
+        <div style="font-size:12px;color:#64748b">Різниця</div>
+        <strong style="font-size:22px">${difference === null ? "—" : (difference > 0 ? "+" : "") + difference}</strong>
+      </div>
+    </div>
+    ${configured && difference !== 0 ? `
+      <div style="margin-top:10px;padding:11px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:13px">
+        ${difference > 0
+          ? `У тематичному плані на ${difference} год більше за розрахунковий обсяг.`
+          : `У тематичному плані не розподілено ${Math.abs(difference)} год.`}
+        Перевірте розподіл. Система не змінює години автоматично.
+      </div>` : ""}
+    ${configured && difference === 0 ? `
+      <div style="margin-top:10px;padding:11px;border-radius:8px;background:#ecfdf5;color:#166534;font-size:13px">
+        Кількість годин у тематичному плані відповідає розрахунковому обсягу.
+      </div>` : ""}
+  `;
 }
 
 /* =========================================================
@@ -302,51 +637,91 @@ function renderTopics() {
   const body = $("#topicsBody");
   if (!body) return;
 
-  body.innerHTML = data.topics.map((topic, index) => `
-    <tr>
-      <td>${index + 1}</td>
-      <td>
-        <input data-i="${index}" data-k="title"
-          value="${esc(topic.title)}" placeholder="Назва теми">
-        <input data-i="${index}" data-k="module"
-          value="${esc(topic.module)}" placeholder="Модуль (за потреби)"
-          style="margin-top:5px">
-      </td>
-      <td>
-        <input data-i="${index}" data-k="hours" type="number"
-          min="0" step="0.5" value="${esc(topic.hours)}" style="width:75px">
-      </td>
-      <td>
-        <textarea data-i="${index}" data-k="activity"
-          placeholder="Зміст, діяльність">${esc(topic.activity)}</textarea>
-      </td>
-      <td>
-        <textarea data-i="${index}" data-k="result"
-          placeholder="Очікуваний результат">${esc(topic.result)}</textarea>
-      </td>
-      <td>
-        <button class="delete-topic" data-del="${index}" title="Видалити">✕</button>
-      </td>
-    </tr>
-  `).join("");
+  const periods = data.planning.periods;
 
-  if ($("#emptyTopics")) {
-    $("#emptyTopics").hidden = data.topics.length > 0;
-  }
+  body.innerHTML = data.topics.map((topic, index) => {
+    const selectedPeriod = periods.some(period => period.id === topic.periodId)
+      ? topic.periodId
+      : periods[0].id;
 
-  body.querySelectorAll("input, textarea").forEach(element => {
-    element.addEventListener("input", () => {
+    topic.periodId = selectedPeriod;
+
+    const period = getPeriod(selectedPeriod);
+
+    return `
+      <tr>
+        <td>${index + 1}</td>
+        <td>
+          <input data-i="${index}" data-k="title"
+            value="${esc(topic.title)}" placeholder="Назва теми">
+
+          <input data-i="${index}" data-k="module"
+            value="${esc(topic.module)}" placeholder="Модуль (за потреби)"
+            style="margin-top:5px">
+
+          <select data-i="${index}" data-k="periodId" style="margin-top:7px;width:100%">
+            ${periods.map(item => `
+              <option value="${esc(item.id)}" ${selectedPeriod === item.id ? "selected" : ""}>
+                ${esc(item.name)}
+              </option>
+            `).join("")}
+          </select>
+
+          ${data.planning.mode === "calendar" || period.pattern === "custom" ? `
+            <input type="date" data-i="${index}" data-k="date"
+              value="${esc(topic.date)}" style="margin-top:7px;width:100%">
+          ` : ""}
+
+          ${period.pattern === "AB" ? `
+            <select data-i="${index}" data-k="weekType" style="margin-top:7px;width:100%">
+              <option value="">Тиждень А або Б</option>
+              <option value="A" ${topic.weekType === "A" ? "selected" : ""}>Тиждень А</option>
+              <option value="B" ${topic.weekType === "B" ? "selected" : ""}>Тиждень Б</option>
+            </select>
+          ` : ""}
+        </td>
+        <td>
+          <input data-i="${index}" data-k="hours" type="number"
+            min="0" step="0.5" value="${esc(topic.hours)}" style="width:75px">
+        </td>
+        <td>
+          <textarea data-i="${index}" data-k="activity"
+            placeholder="Зміст, діяльність">${esc(topic.activity)}</textarea>
+        </td>
+        <td>
+          <textarea data-i="${index}" data-k="result"
+            placeholder="Очікуваний результат">${esc(topic.result)}</textarea>
+        </td>
+        <td>
+          <button class="delete-topic" data-del="${index}" title="Видалити">✕</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+
+  if ($("#emptyTopics")) $("#emptyTopics").hidden = data.topics.length > 0;
+
+  body.querySelectorAll("input, textarea, select").forEach(element => {
+    const update = () => {
       const index = Number(element.dataset.i);
       const key = element.dataset.k;
       if (!data.topics[index]) return;
 
-      data.topics[index][key] =
-        key === "hours" ? Number(element.value) : element.value;
+      data.topics[index][key] = key === "hours"
+        ? (element.value === "" ? 0 : Number(element.value))
+        : element.value;
 
       updateTopicTotals();
       markUnsaved();
       save(false);
-    });
+
+      if (key === "periodId") {
+        renderTopics();
+      }
+    };
+
+    element.addEventListener("input", update);
+    element.addEventListener("change", update);
   });
 
   body.querySelectorAll("[data-del]").forEach(button => {
@@ -370,6 +745,8 @@ function updateTopicTotals() {
   if ($("#plannedHours")) $("#plannedHours").textContent = hours;
   if ($("#topicCount")) $("#topicCount").textContent = data.topics.length;
   if ($("#totalHours")) $("#totalHours").textContent = data.meta.hours || "—";
+
+  updatePlanningSummary();
 }
 
 /* =========================================================
@@ -400,9 +777,10 @@ function renderQuality() {
 
   const percent = Math.round(total / sections.length * 100);
 
-  $("#qualityList").innerHTML = rows;
-  $("#qualityPercent").textContent = percent + "%";
-  $("#qualityBar").style.width = percent + "%";
+  if ($("#qualityList")) $("#qualityList").innerHTML = rows;
+  if ($("#qualityPercent")) $("#qualityPercent").textContent = percent + "%";
+  if ($("#qualityBar")) $("#qualityBar").style.width = percent + "%";
+
   updateTopicTotals();
 }
 
@@ -455,7 +833,6 @@ async function handleFile(file) {
       const result = await mammoth.extractRawText({
         arrayBuffer: await file.arrayBuffer()
       });
-
       extracted = result.value;
     } else if (extension === "pdf") {
       if (!window.pdfjsLib) {
@@ -490,16 +867,16 @@ async function handleFile(file) {
       throw new Error("У документі не знайдено тексту. Можливо, PDF є сканом.");
     }
 
-    $("#extractedCard").hidden = false;
-    $("#importFileName").textContent = file.name;
-    $("#importMeta").textContent =
-      `${(file.size / 1024).toFixed(1)} КБ · ${extension.toUpperCase()} · ${extracted.length.toLocaleString("uk-UA")} символів`;
-
-    $("#extractedText").value = extracted;
+    if ($("#extractedCard")) $("#extractedCard").hidden = false;
+    if ($("#importFileName")) $("#importFileName").textContent = file.name;
+    if ($("#importMeta")) {
+      $("#importMeta").textContent =
+        `${(file.size / 1024).toFixed(1)} КБ · ${extension.toUpperCase()} · ${extracted.length.toLocaleString("uk-UA")} символів`;
+    }
+    if ($("#extractedText")) $("#extractedText").value = extracted;
 
     createImportTools();
-    $("#extractedCard").scrollIntoView({ behavior: "smooth" });
-
+    $("#extractedCard")?.scrollIntoView({ behavior: "smooth" });
     toast("Документ завантажено. Тепер можна проаналізувати його.");
   } catch (error) {
     console.error(error);
@@ -509,7 +886,6 @@ async function handleFile(file) {
 
 /* =========================================================
    АНАЛІЗ ДОКУМЕНТА
-   Локальний пошук за заголовками та ключовими словами
    ========================================================= */
 
 function createImportTools() {
@@ -524,9 +900,9 @@ function createImportTools() {
   `;
 
   panel.innerHTML = `
-    <h3 style="margin:0 0 8px">Розумний помічник імпорту</h3>
+    <h3 style="margin:0 0 8px">Помічник імпорту</h3>
     <p style="margin:0 0 15px;color:#64748b">
-      Знайдемо в документі можливі назви, години, мету, результати та інші відомості.
+      Знайдемо можливі назви, години, мету, результати та теми.
       Перевірте кожен фрагмент перед перенесенням.
     </p>
     <button type="button" class="btn btn-primary" id="analyzeDocument">
@@ -536,66 +912,21 @@ function createImportTools() {
   `;
 
   $("#extractedCard").appendChild(panel);
-
   $("#analyzeDocument").addEventListener("click", analyzeDocument);
 }
 
 const fieldKeywords = [
-  {
-    key: "title",
-    label: "Назва програми",
-    patterns: [/назва навчального предмета/i, /назва курсу/i, /навчальна програма\s*[:«"]/i]
-  },
-  {
-    key: "grades",
-    label: "Класи",
-    patterns: [/(?:для учнів|учні|класи?)\s*(?:[1-9]|1[0-2])\s*(?:[-–—]\s*(?:[1-9]|1[0-2]))?\s*клас/i]
-  },
-  {
-    key: "hours",
-    label: "Загальна кількість годин",
-    patterns: [/(?:усього|всього|загальна кількість|обсяг)\s*[:—-]?\s*\d+(?:[,.]\d+)?\s*(?:навчальних\s*)?год/i]
-  },
-  {
-    key: "goal",
-    label: "Мета програми",
-    patterns: [/мета\s+(?:навчальної\s+)?програми/i, /метою\s+(?:курсу|програми)/i]
-  },
-  {
-    key: "tasks",
-    label: "Завдання програми",
-    patterns: [/завдання\s+(?:програми|курсу|навчання)/i]
-  },
-  {
-    key: "results",
-    label: "Очікувані результати",
-    patterns: [/очікувані\s+результати/i, /результати\s+навчання/i]
-  },
-  {
-    key: "content",
-    label: "Зміст навчального матеріалу",
-    patterns: [/зміст\s+(?:навчального\s+матеріалу|програми)/i, /основний\s+зміст/i]
-  },
-  {
-    key: "assessment",
-    label: "Оцінювання",
-    patterns: [/оцінювання\s+(?:результатів|навчальних)/i, /критерії\s+оцінювання/i]
-  },
-  {
-    key: "competencies",
-    label: "Компетентності",
-    patterns: [/ключові\s+компетентності/i, /предметні\s+компетентності/i]
-  },
-  {
-    key: "methods",
-    label: "Методи та форми навчання",
-    patterns: [/методи\s+(?:і|та)\s+форми\s+навчання/i, /форми\s+організації\s+навчання/i]
-  },
-  {
-    key: "sources",
-    label: "Навчальні ресурси",
-    patterns: [/навчально-методичне\s+забезпечення/i, /навчальні\s+ресурси/i, /рекомендовані\s+джерела/i]
-  }
+  { key: "title", label: "Назва програми", patterns: [/назва навчального предмета/i, /назва курсу/i, /навчальна програма\s*[:«"]/i] },
+  { key: "grades", label: "Класи", patterns: [/(?:для учнів|учні|класи?)\s*(?:[1-9]|1[0-2])\s*(?:[-–—]\s*(?:[1-9]|1[0-2]))?\s*клас/i] },
+  { key: "hours", label: "Загальна кількість годин", patterns: [/(?:усього|всього|загальна кількість|обсяг)\s*[:—-]?\s*\d+(?:[,.]\d+)?\s*(?:навчальних\s*)?год/i] },
+  { key: "goal", label: "Мета програми", patterns: [/мета\s+(?:навчальної\s+)?програми/i, /метою\s+(?:курсу|програми)/i] },
+  { key: "tasks", label: "Завдання програми", patterns: [/завдання\s+(?:програми|курсу|навчання)/i] },
+  { key: "results", label: "Очікувані результати", patterns: [/очікувані\s+результати/i, /результати\s+навчання/i] },
+  { key: "content", label: "Зміст навчального матеріалу", patterns: [/зміст\s+(?:навчального\s+матеріалу|програми)/i, /основний\s+зміст/i] },
+  { key: "assessment", label: "Оцінювання", patterns: [/оцінювання\s+(?:результатів|навчальних)/i, /критерії\s+оцінювання/i] },
+  { key: "competencies", label: "Компетентності", patterns: [/ключові\s+компетентності/i, /предметні\s+компетентності/i] },
+  { key: "methods", label: "Методи та форми навчання", patterns: [/методи\s+(?:і|та)\s+форми\s+навчання/i, /форми\s+організації\s+навчання/i] },
+  { key: "sources", label: "Навчальні ресурси", patterns: [/навчально-методичне\s+забезпечення/i, /навчальні\s+ресурси/i, /рекомендовані\s+джерела/i] }
 ];
 
 function extractBlock(text, patterns) {
@@ -604,10 +935,10 @@ function extractBlock(text, patterns) {
   for (let i = 0; i < lines.length; i++) {
     if (!patterns.some(pattern => pattern.test(lines[i]))) continue;
 
-    let result = lines[i].replace(/^.*?(?:мета|завдання|результати|зміст|оцінювання|компетентності|ресурси)\s*[:—-]\s*/i, "").trim();
-
     const collected = [];
-    if (result.length > 20) collected.push(result);
+    const first = lines[i].replace(/^.*?(?:мета|завдання|результати|зміст|оцінювання|компетентності|ресурси)\s*[:—-]\s*/i, "").trim();
+
+    if (first.length > 20) collected.push(first);
 
     for (let j = i + 1; j < Math.min(i + 5, lines.length); j++) {
       if (lines[j].length < 3) continue;
@@ -624,7 +955,7 @@ function extractBlock(text, patterns) {
 }
 
 function analyzeDocument() {
-  const text = $("#extractedText").value;
+  const text = $("#extractedText")?.value || "";
   if (!text.trim()) {
     toast("Спочатку завантажте документ.");
     return;
@@ -644,40 +975,6 @@ function analyzeDocument() {
     }
   });
 
-  // Пошук назви програми
-  if (!importCandidates.some(item => item.key === "title")) {
-    const titleLine = text.split(/\r?\n/)
-      .map(line => line.trim())
-      .find(line =>
-        line.length > 5 &&
-        line.length < 180 &&
-        /(навчальна програма|програма курсу|інтегрований курс)/i.test(line)
-      );
-
-    if (titleLine) {
-      importCandidates.push({
-        type: "field",
-        key: "title",
-        label: "Можлива назва програми",
-        value: titleLine
-      });
-    }
-  }
-
-  // Пошук кількості годин
-  if (!importCandidates.some(item => item.key === "hours")) {
-    const match = text.match(/(?:усього|всього|загальна кількість годин)\s*[:—-]?\s*(\d{1,4})\s*(?:год|годин)/i);
-    if (match) {
-      importCandidates.push({
-        type: "field",
-        key: "hours",
-        label: "Загальна кількість годин",
-        value: match[1]
-      });
-    }
-  }
-
-  // Пошук тем у рядках документа
   const lines = text.split(/\r?\n/)
     .map(line => line.trim())
     .filter(line => line.length > 3 && line.length < 250);
@@ -706,65 +1003,94 @@ function analyzeDocument() {
     }
   });
 
-  if (topicCandidates.length) {
-    importCandidates.push(...topicCandidates.slice(0, 100));
-  }
+  if (topicCandidates.length) importCandidates.push(...topicCandidates.slice(0, 100));
+
+  // Пошук можливих даних про семестри та тижні.
+  const periodMatches = text.match(
+    /(?:І|1)[- ]?(?:й\s*)?семестр[\s\S]{0,100}?\d{1,3}\s*(?:год|годин)/gi
+  ) || [];
+
+  periodMatches.forEach((value, index) => {
+    importCandidates.push({
+      type: "note",
+      label: `Можливий розподіл годин / семестр ${index + 1}`,
+      value
+    });
+  });
 
   renderAnalysisResults();
 }
 
 function renderAnalysisResults() {
   const container = $("#analysisResults");
+  if (!container) return;
 
   if (!importCandidates.length) {
     container.innerHTML = `
       <div style="padding:15px;background:#fff;border-radius:10px">
         Не вдалося автоматично знайти структуровані фрагменти.
-        Ви можете скористатися повним текстом документа вище та перенести
-        потрібні відомості вручну.
+        Скористайтеся повним текстом документа та перенесіть потрібні відомості вручну.
       </div>`;
     return;
   }
 
   const fields = importCandidates.filter(item => item.type === "field");
   const topics = importCandidates.filter(item => item.type === "topic");
+  const notes = importCandidates.filter(item => item.type === "note");
 
   let html = `
     <div style="font-weight:700;margin-bottom:10px">
       Знайдено фрагментів: ${importCandidates.length}
     </div>
     <div style="font-size:13px;color:#64748b;margin-bottom:12px">
-      Позначте ті дані, які хочете перенести до програми.
+      Позначте дані, які хочете перенести. Автоматичне розпізнавання потрібно перевіряти.
     </div>
   `;
 
   if (fields.length) {
     html += `<h4 style="margin:16px 0 8px">Відомості про програму</h4>`;
 
-    fields.forEach((item, index) => {
+    fields.forEach(item => {
+      const index = importCandidates.indexOf(item);
       html += `
         <div style="background:#fff;border:1px solid #dce4ef;border-radius:9px;padding:12px;margin-bottom:9px">
           <label style="display:flex;gap:9px;align-items:center;font-weight:700">
-            <input type="checkbox" class="import-check" data-index="${importCandidates.indexOf(item)}" checked>
+            <input type="checkbox" class="import-check" data-index="${index}" checked>
             ${esc(item.label)}
           </label>
-          <textarea class="import-value" data-index="${importCandidates.indexOf(item)}"
+          <textarea class="import-value" data-index="${index}"
             style="width:100%;margin-top:8px;min-height:75px">${esc(item.value)}</textarea>
         </div>`;
     });
   }
 
   if (topics.length) {
-    html += `<h4 style="margin:18px 0 8px">Можливі теми тематичного планування</h4>`;
+    html += `<h4 style="margin:18px 0 8px">Можливі теми</h4>`;
 
     topics.forEach(item => {
+      const index = importCandidates.indexOf(item);
       html += `
         <div style="background:#fff;border:1px solid #dce4ef;border-radius:9px;padding:10px;margin-bottom:7px">
           <label style="display:flex;gap:9px;align-items:center">
-            <input type="checkbox" class="import-check" data-index="${importCandidates.indexOf(item)}" checked>
+            <input type="checkbox" class="import-check" data-index="${index}" checked>
             <span>${esc(item.title)}</span>
             <span style="margin-left:auto;color:#64748b">${item.hours ? item.hours + " год." : "години не визначено"}</span>
           </label>
+        </div>`;
+    });
+  }
+
+  if (notes.length) {
+    html += `<h4 style="margin:18px 0 8px">Фрагменти для перевірки вручну</h4>`;
+    notes.forEach(item => {
+      const index = importCandidates.indexOf(item);
+      html += `
+        <div style="background:#fff;border:1px solid #dce4ef;border-radius:9px;padding:10px;margin-bottom:7px">
+          <label style="display:flex;gap:9px;align-items:center">
+            <input type="checkbox" class="import-check" data-index="${index}">
+            <strong>${esc(item.label)}</strong>
+          </label>
+          <p style="font-size:13px">${esc(item.value)}</p>
         </div>`;
     });
   }
@@ -779,8 +1105,8 @@ function renderAnalysisResults() {
       </button>
     </div>
     <p style="font-size:12px;color:#64748b;margin-top:10px">
-      Перенесені дані можна буде редагувати у відповідних розділах.
-      Перевірте їх перед використанням.
+      Розподіл годин і семестрів поки не переноситься автоматично:
+      спочатку потрібно перевірити структуру вихідного документа.
     </p>
   `;
 
@@ -789,17 +1115,13 @@ function renderAnalysisResults() {
   $$(".import-value").forEach(textarea => {
     textarea.addEventListener("input", () => {
       const index = Number(textarea.dataset.index);
-      if (importCandidates[index]) {
-        importCandidates[index].value = textarea.value;
-      }
+      if (importCandidates[index]) importCandidates[index].value = textarea.value;
     });
   });
 
   $("#applyImport").addEventListener("click", applyImport);
   $("#selectAllImport").addEventListener("click", () => {
-    $$(".import-check").forEach(checkbox => {
-      checkbox.checked = true;
-    });
+    $$(".import-check").forEach(checkbox => checkbox.checked = true);
   });
 }
 
@@ -823,14 +1145,9 @@ function applyImport() {
 
       const existing = String(data.meta[item.key] || "").trim();
 
-      if (existing) {
-        const replace = confirm(
-          `Поле «${item.label}» уже заповнене.\n\n` +
-          `Натисніть OK, щоб замінити його імпортованим текстом.\n` +
-          `Натисніть Скасувати, щоб залишити старий текст.`
-        );
-        if (!replace) return;
-      }
+      if (existing && !confirm(
+        `Поле «${item.label}» уже заповнене.\n\nЗамінити його імпортованим текстом?`
+      )) return;
 
       data.meta[item.key] = value;
       fieldsCount++;
@@ -842,7 +1159,10 @@ function applyImport() {
         title: item.title,
         hours: item.hours || 0,
         activity: "",
-        result: ""
+        result: "",
+        periodId: data.planning.periods[0].id,
+        date: "",
+        weekType: ""
       });
       topicsCount++;
     }
@@ -850,6 +1170,7 @@ function applyImport() {
 
   save(false);
   renderSection(current);
+  renderPlanningPanel();
   renderTopics();
   updateProgress();
 
@@ -905,7 +1226,7 @@ function exportBackup() {
 
   const backup = {
     application: "PROG EDU",
-    version: "0.2",
+    version: "0.3",
     created: new Date().toISOString(),
     data
   };
@@ -944,17 +1265,14 @@ async function restoreBackup(event) {
     }
 
     if (!confirm(
-      "Відновити програму з файлу?\n\n" +
-      "Поточні дані буде замінено. Якщо вони потрібні, спочатку створіть резервну копію."
+      "Відновити програму з файлу?\n\nПоточні дані буде замінено. Якщо вони потрібні, спершу створіть резервну копію."
     )) return;
 
-    data = {
-      meta: restored.meta,
-      topics: restored.topics
-    };
+    data = normalizeData(restored);
 
     save(false);
     renderSection("passport");
+    renderPlanningPanel();
     renderTopics();
     updateProgress();
     switchView("editor");
@@ -971,7 +1289,9 @@ async function restoreBackup(event) {
    ЕКСПОРТ DOCX
    ========================================================= */
 
-$("#exportBtn").addEventListener("click", exportDoc);
+if ($("#exportBtn")) {
+  $("#exportBtn").addEventListener("click", exportDoc);
+}
 
 async function exportDoc() {
   save(false);
@@ -1013,43 +1333,67 @@ async function exportDoc() {
 
         children.push(new Paragraph({
           children: [
-            new TextRun({
-              text: field[1] + ": ",
-              bold: true
-            }),
+            new TextRun({ text: field[1] + ": ", bold: true }),
             new TextRun(String(value))
           ]
         }));
       });
     });
 
+    children.push(new Paragraph({
+      text: "ПАРАМЕТРИ НАВЧАЛЬНОГО ПЛАНУВАННЯ",
+      heading: HeadingLevel.HEADING_1
+    }));
+
+    children.push(new Paragraph({
+      text: `Тип планування: ${modeLabel(data.planning.mode)}`
+    }));
+
+    data.planning.periods.forEach(period => {
+      const expected = getPeriodExpectedHours(period);
+      children.push(new Paragraph({
+        children: [
+          new TextRun({ text: period.name + ": ", bold: true }),
+          new TextRun(
+            `${period.weeks || "—"} навчальних тижнів; ` +
+            `${period.weeklyHours || "—"} год/тиждень; ` +
+            `періодичність: ${period.pattern === "AB" ? "А/Б" : period.pattern === "custom" ? "індивідуальна" : "щотижня"}; ` +
+            `розрахунковий обсяг: ${expected === null ? "не визначено" : expected + " год."}`
+          )
+        ]
+      }));
+    });
+
     if (data.topics.length) {
       children.push(new Paragraph({
-        text: "КАЛЕНДАРНО-ТЕМАТИЧНЕ ПЛАНУВАННЯ",
+        text: "ТЕМАТИЧНЕ ПЛАНУВАННЯ",
         heading: HeadingLevel.HEADING_1
       }));
 
       data.topics.forEach((topic, index) => {
-        const text =
-          `${index + 1}. ` +
-          `${topic.module ? topic.module + " — " : ""}` +
-          `${topic.title || "Без назви"} ` +
-          `(${topic.hours || 0} год.)` +
-          `${topic.activity ? " — " + topic.activity : ""}` +
-          `${topic.result ? " Результат: " + topic.result : ""}`;
+        const period = getPeriod(topic.periodId);
+        const details = [
+          `${index + 1}. ${topic.title || "Без назви"}`,
+          `Період: ${period?.name || "Не визначено"}`,
+          `Години: ${topic.hours || 0}`,
+          topic.date ? `Дата: ${topic.date}` : "",
+          topic.weekType ? `Тиждень ${topic.weekType}` : "",
+          topic.activity ? `Зміст: ${topic.activity}` : "",
+          topic.result ? `Результат: ${topic.result}` : ""
+        ].filter(Boolean).join(" · ");
 
-        children.push(new Paragraph({ text }));
+        children.push(new Paragraph({ text: details }));
       });
     }
 
-    const document = new Document({
+    const docxDocument = new Document({
       sections: [{
         properties: {},
         children
       }]
     });
 
-    const blob = await Packer.toBlob(document);
+    const blob = await Packer.toBlob(docxDocument);
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
 
@@ -1059,7 +1403,7 @@ async function exportDoc() {
       ".docx";
 
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     toast("Документ Word сформовано.");
   } catch (error) {
@@ -1081,43 +1425,54 @@ $$(".section-link").forEach(button => {
   button.addEventListener("click", () => renderSection(button.dataset.section));
 });
 
-$("#saveBtn").addEventListener("click", () => save());
+if ($("#saveBtn")) {
+  $("#saveBtn").addEventListener("click", () => save());
+}
 
-$("#newProgram").addEventListener("click", () => {
-  if (!confirm(
-    "Створити нову програму?\n\n" +
-    "Поточну чернетку буде замінено. Спершу експортуйте резервну копію, якщо вона потрібна."
-  )) return;
+if ($("#newProgram")) {
+  $("#newProgram").addEventListener("click", () => {
+    if (!confirm(
+      "Створити нову програму?\n\nПоточну чернетку буде замінено. Спершу експортуйте резервну копію, якщо вона потрібна."
+    )) return;
 
-  data = JSON.parse(JSON.stringify(blank));
-  save(false);
-  renderSection("passport");
-  renderTopics();
-  toast("Створено нову порожню програму.");
-});
-
-$("#nextSection").addEventListener("click", () => {
-  const index = sections.findIndex(section => section.id === current);
-
-  if (index < sections.length - 1) {
-    renderSection(sections[index + 1].id);
-  } else {
-    switchView("quality");
-  }
-});
-
-$("#addTopic").addEventListener("click", () => {
-  data.topics.push({
-    module: "",
-    title: "",
-    hours: 1,
-    activity: "",
-    result: ""
+    data = normalizeData(blank);
+    save(false);
+    renderSection("passport");
+    renderPlanningPanel();
+    renderTopics();
+    toast("Створено нову порожню програму.");
   });
+}
 
-  renderTopics();
-  save(false);
-});
+if ($("#nextSection")) {
+  $("#nextSection").addEventListener("click", () => {
+    const index = sections.findIndex(section => section.id === current);
+
+    if (index < sections.length - 1) {
+      renderSection(sections[index + 1].id);
+    } else {
+      switchView("quality");
+    }
+  });
+}
+
+if ($("#addTopic")) {
+  $("#addTopic").addEventListener("click", () => {
+    data.topics.push({
+      module: "",
+      title: "",
+      hours: 1,
+      activity: "",
+      result: "",
+      periodId: data.planning.periods[0].id,
+      date: "",
+      weekType: ""
+    });
+
+    renderTopics();
+    save(false);
+  });
+}
 
 // Ініціалізація
 addBackupButtons();
@@ -1125,4 +1480,4 @@ renderSection("passport");
 updateProgress();
 renderTopics();
 
-console.log("PROG EDU 0.2 запущено успішно.");
+console.log("PROG EDU 0.3 запущено успішно.");
